@@ -22,7 +22,7 @@ public final class FragmentLocking {
 
 	/** Null type remains compatible with legacy MARQUEE candidates. */
 	public static void requireMarqueeCompatible(Fragment fragment) throws RpcStatusException {
-		if ((fragment.getType() != null && fragment.getType() != FragmentType.MARQUEE
+		if ((fragment.getType() != null && fragment.getType() != FragmentType.TEXT
 				&& fragment.getType() != FragmentType.IMAGE)
 				|| (fragment.getType() != FragmentType.IMAGE && fragment.getImageId() != null))
 			throw RpcStatusException.badRequest("Marquee requires an IMAGE or MARQUEE-compatible Fragment");

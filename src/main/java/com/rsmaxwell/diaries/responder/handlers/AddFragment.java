@@ -15,6 +15,7 @@ import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
@@ -83,7 +84,8 @@ public class AddFragment extends RequestHandler {
                     .sequence(sequence)
                     .text(text)
 					.pageId(pageId)
-					.type(FragmentType.MARQUEE)
+					.type(FragmentType.TEXT)
+                    .placement(FragmentPlacement.DATED)
                     .version(version)
                     .build();
 			//@formatter:on
@@ -93,7 +95,6 @@ public class AddFragment extends RequestHandler {
 			//@formatter:off			
 			marquee = Marquee.builder()
 					.id(id)
-					.page(page)
 					.fragment(fragment)
 					.x(x)
 					.y(y)

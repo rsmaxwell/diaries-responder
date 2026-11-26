@@ -104,7 +104,6 @@ public class UpdateMarquee extends RequestHandler {
 			MarqueeDBDTO marqueeDTO = MarqueeDBDTO.builder()
 					.id(id)
 					.version(version)
-					.pageId(pageId)
 					.x(x)
 					.y(y)
 					.width(width)
@@ -112,9 +111,8 @@ public class UpdateMarquee extends RequestHandler {
 					.build();
 			//@formatter:on
 
-			Page incomingPage = context.inflatePage(pageId);
 			incomingFragment = context.inflateFragment(fragmentId);
-			incomingMarquee = new Marquee(incomingPage, incomingFragment, marqueeDTO);
+			incomingMarquee = new Marquee(incomingFragment, marqueeDTO);
 
 			// (5) check and bump the version
 			incomingMarquee.checkAndIncrementVersion(originalMarquee);

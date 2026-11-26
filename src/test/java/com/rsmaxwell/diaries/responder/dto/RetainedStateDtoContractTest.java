@@ -99,7 +99,7 @@ class RetainedStateDtoContractTest {
 				.id(33L)
 				.version(4L)
 				.pageId(22L)
-				.type(FragmentType.MARQUEE)
+				.type(FragmentType.TEXT)
 				.year(2026)
 				.month(9)
 				.day(1)
@@ -118,10 +118,10 @@ class RetainedStateDtoContractTest {
 		assertSinglePayload(topics);
 		JsonNode payload = onlyPayload(topics);
 		assertFields(payload,
-				"id", "version", "pageId", "type", "year", "month", "day", "sequence",
+				"id", "version", "pageId", "diaryId", "placement", "type", "year", "month", "day", "sequence",
 				"text", "imageId", "imageLinkUrl", "marqueeId", "lock");
 		assertEquals(22L, payload.get("pageId").longValue());
-		assertEquals("MARQUEE", payload.get("type").textValue());
+		assertEquals("TEXT", payload.get("type").textValue());
 		assertTrue(payload.get("imageId").isNull());
 		assertEquals(44L, payload.get("marqueeId").longValue());
 
@@ -193,7 +193,7 @@ class RetainedStateDtoContractTest {
 				.id(35L)
 				.version(1L)
 				.pageId(85L)
-				.type(FragmentType.MARQUEE)
+				.type(FragmentType.TEXT)
 				.year(1830)
 				.month(3)
 				.day(8)
@@ -204,7 +204,7 @@ class RetainedStateDtoContractTest {
 		JsonNode payload = MAPPER.readTree(new FragmentPublishDTO(fragment, null).toJson());
 
 		assertEquals(85L, payload.get("pageId").longValue());
-		assertEquals("MARQUEE", payload.get("type").textValue());
+		assertEquals("TEXT", payload.get("type").textValue());
 		assertTrue(payload.get("imageId").isNull());
 	}
 
@@ -277,7 +277,7 @@ class RetainedStateDtoContractTest {
 			assertEquals(Set.of("diaries/fragments/34", "diaries/dates/1830/3/8/34"), topics.keySet());
 			assertSinglePayload(topics);
 			JsonNode payload = onlyPayload(topics);
-			assertFields(payload, "id", "version", "pageId", "type", "year", "month", "day", "sequence",
+			assertFields(payload, "id", "version", "pageId", "diaryId", "placement", "type", "year", "month", "day", "sequence",
 					"text", "imageId", "imageLinkUrl", "marqueeId", "lock");
 			assertEquals("IMAGE", payload.get("type").textValue());
 			assertTrue(payload.get("marqueeId").isNull());

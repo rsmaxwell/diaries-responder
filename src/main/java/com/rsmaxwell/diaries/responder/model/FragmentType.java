@@ -1,7 +1,7 @@
 package com.rsmaxwell.diaries.responder.model;
 
 public enum FragmentType {
-	MARQUEE,
+	TEXT,
 	IMAGE;
 
 	public static FragmentType fromDatabaseValue(String value) {

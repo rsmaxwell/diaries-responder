@@ -102,12 +102,12 @@ public class DiaryContext {
 	 * closed in the same operation.
 	 */
 	public ResolvedFragmentState saveMarqueeFragment(Fragment fragment, Marquee marquee) throws Exception {
-		requireNewFragment(fragment, FragmentType.MARQUEE);
+		requireNewFragment(fragment, FragmentType.TEXT);
 		if (marquee == null || marquee.getFragment() != fragment || marquee.getPage() != fragment.getPage())
 			throw new IllegalArgumentException("Marquee must use the candidate Fragment and Page");
 		new ResolvedFragmentState(fragment, marquee).validateForWrite();
 		Fragment candidate = copyFragment(fragment);
-		Marquee candidateMarquee = Marquee.builder().page(candidate.getPage()).fragment(candidate)
+		Marquee candidateMarquee = Marquee.builder().fragment(candidate)
 				.x(marquee.getX()).y(marquee.getY()).width(marquee.getWidth()).height(marquee.getHeight())
 				.version(marquee.getVersion()).build();
 		return inOwnedTransaction(() -> {
@@ -123,13 +123,13 @@ public class DiaryContext {
 	 * state is reloaded after commit so its sequence/version are authoritative.
 	 */
 	public FragmentCreationResult saveMarqueeFragmentAndNormalise(Fragment fragment, Marquee marquee) throws Exception {
-		requireNewFragment(fragment, FragmentType.MARQUEE);
+		requireNewFragment(fragment, FragmentType.TEXT);
 		if (marquee == null || marquee.getFragment() != fragment || marquee.getPage() != fragment.getPage())
 			throw new IllegalArgumentException("Marquee must use the candidate Fragment and Page");
 		new ResolvedFragmentState(fragment, marquee).validateForWrite();
 
 		Fragment candidate = copyFragment(fragment);
-		Marquee candidateMarquee = Marquee.builder().page(candidate.getPage()).fragment(candidate)
+		Marquee candidateMarquee = Marquee.builder().fragment(candidate)
 				.x(marquee.getX()).y(marquee.getY()).width(marquee.getWidth()).height(marquee.getHeight())
 				.version(marquee.getVersion()).build();
 
@@ -185,6 +185,31 @@ public class DiaryContext {
 		});
 	}
 
+	/** Create a Page-less PREAMBLE/POSTAMBLE, normalising only its annual group. */
+	public FragmentCreationResult saveAnnualFragmentAndNormalise(Fragment fragment) throws Exception {
+		if (fragment == null || fragment.getId() != null && fragment.getId() != 0
+				|| fragment.getPlacement() == null || fragment.getPlacement() == com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED
+				|| fragment.getDiaryId() == null || fragment.getPageId() != null) {
+			throw new IllegalArgumentException("New annual Fragment requires a Diary, annual placement, and no Page");
+		}
+		com.rsmaxwell.diaries.responder.model.FragmentOwnership.requireValid(
+				fragment.getPlacement(), fragment.getPageId(), fragment.getDiaryId(), fragment.getYear(), null);
+		if (fragment.getType() != FragmentType.TEXT && fragment.getType() != FragmentType.IMAGE)
+			throw new IllegalArgumentException("Annual Fragment type must be TEXT or IMAGE");
+		Fragment candidate = copyFragment(fragment);
+		FragmentCreationResult persisted = inOwnedTransaction(() -> {
+			if (candidate.getType() == FragmentType.IMAGE)
+				candidate.setImage(lockImageForFragmentWrite(candidate.getImageId()));
+			new ResolvedFragmentState(candidate, null).validateForWrite();
+			fragmentRepository.save(candidate);
+			var normalised = FragmentSequenceNormaliser.normaliseAnnual(fragmentRepository,
+					candidate.getDiaryId(), candidate.getYear(), candidate.getPlacement());
+			return new FragmentCreationResult(new ResolvedFragmentState(candidate, null), normalised);
+		});
+		ResolvedFragmentState committed = resolveFragmentState(inflateFragment(persisted.getFragment().getId()));
+		return new FragmentCreationResult(committed, persisted.getNormalisedFragments());
+	}
+
 	private static void requireNewFragment(Fragment fragment, FragmentType type) {
 		if (fragment == null || fragment.getType() != type)
 			throw new IllegalArgumentException("Expected " + type + " Fragment");
@@ -216,7 +241,7 @@ public class DiaryContext {
 		resolveImageForRead(fragment);
 		Optional<MarqueeDBDTO> dto = marqueeRepository.findByFragment(fragment);
 		Marquee marquee = dto.isEmpty() ? null
-				: new Marquee(inflatePage(dto.get().getPageId()), fragment, dto.get());
+				: new Marquee(fragment, dto.get());
 		return new ResolvedFragmentState(fragment, marquee);
 	}
 
@@ -346,9 +371,8 @@ public class DiaryContext {
 		}
 		FragmentDBDTO fragmentDTO = optionalFragmentDTO.get();
 
-		Page page = inflatePage(marqueeDTO.getPageId());
 		Fragment fragment = inflateFragment(fragmentDTO);
-		return new Marquee(page, fragment, marqueeDTO);
+		return new Marquee(fragment, marqueeDTO);
 	}
 
 	public Integer deleteFragment(Fragment fragment) {

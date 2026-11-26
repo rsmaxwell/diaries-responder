@@ -10,6 +10,7 @@ import java.util.Objects;
 import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
@@ -64,6 +65,43 @@ public final class FragmentSequenceNormaliser {
 	}
 
 	/**
+	 * Renumber one annual editorial sequence. This deliberately never touches DATED
+	 * Fragments, even when their historical date fields happen to be 1 January.
+	 * Caller owns the transaction and publishes the returned updated Fragments.
+	 */
+	public static List<Fragment> normaliseAnnual(
+			FragmentRepository fragmentRepository,
+			Long diaryId,
+			Integer year,
+			FragmentPlacement placement) throws Exception {
+		if (diaryId == null || diaryId <= 0 || year == null
+				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.POSTAMBLE)) {
+			throw new IllegalArgumentException("Annual normalisation requires Diary, year and PREAMBLE or POSTAMBLE");
+		}
+		List<Fragment> updates = new ArrayList<>();
+		BigDecimal sequence = INITIAL_SEQUENCE;
+		for (FragmentDBDTO dto : fragmentRepository.findAllByAnnualPlacement(diaryId, year, placement)) {
+			if (!Objects.equals(dto.getDiaryId(), diaryId)
+					|| !Objects.equals(dto.getYear(), year)
+					|| dto.getPlacement() != placement) {
+				throw new IllegalStateException("Repository returned a Fragment outside the annual sequence");
+			}
+			if (dto.getSequence() == null || dto.getSequence().compareTo(sequence) != 0) {
+				Fragment fragment = new Fragment(dto);
+				int count = fragmentRepository.updateSequence(fragment.getId(), fragment.getVersion(), sequence);
+				if (count != 1) {
+					throw RpcStatusException.conflict("Fragment changed while normalising annual sequence: id=" + fragment.getId());
+				}
+				fragment.setSequence(sequence);
+				fragment.incrementVersion();
+				updates.add(fragment);
+			}
+			sequence = sequence.add(SEQUENCE_INCREMENT);
+		}
+		return updates;
+	}
+
+	/**
 	 * Renumber every date affected by a fragment update. A date move affects both
 	 * the old and new dates; a sequence-only move affects the fragment's current
 	 * date. The repository must already contain the incoming fragment and the
@@ -74,6 +112,17 @@ public final class FragmentSequenceNormaliser {
 			Fragment originalFragment,
 			Fragment incomingFragment) throws Exception {
 
+		FragmentPlacement placement = incomingFragment.getPlacement();
+		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.POSTAMBLE) {
+			if (!Objects.equals(originalFragment.getDiaryId(), incomingFragment.getDiaryId())
+					|| !Objects.equals(originalFragment.getYear(), incomingFragment.getYear())
+					|| originalFragment.getPlacement() != placement) {
+				throw new IllegalArgumentException("Annual ownership moves require a dedicated operation");
+			}
+			return sequenceChanged(originalFragment, incomingFragment)
+					? normaliseAnnual(fragmentRepository, incomingFragment.getDiaryId(), incomingFragment.getYear(), placement)
+					: List.of();
+		}
 		if (!dateChanged(originalFragment, incomingFragment)) {
 			if (sequenceChanged(originalFragment, incomingFragment)) {
 				return normaliseDate(

@@ -75,12 +75,12 @@ public class AddMarquee extends RequestHandler {
                 if (!fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
                     throw RpcStatusException.conflict("Fragment version changed before Marquee attach");
             }
-            savedMarquee = Marquee.builder().page(page).fragment(fragment)
+            savedMarquee = Marquee.builder().fragment(fragment)
                     .x(x).y(y).width(width).height(height).version(0L).build();
             // Existing MARQUEE compatibility: a legacy nullable Page/Fragment type can be repaired.
             if (fragment.getType() != FragmentType.IMAGE) {
                 if (fragment.getPageId() == null) fragment.setPage(page);
-                fragment.setType(FragmentType.MARQUEE);
+                fragment.setType(FragmentType.TEXT);
             } else {
                 // 0051: no IMAGE identity, link, catalogue Image or geometry changes.
                 new com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState(fragment, savedMarquee).validateForWrite();

@@ -13,12 +13,12 @@ class ResolvedFragmentStateTest {
 
     @TestFactory Stream<DynamicTest> writerInvariantMatrix() {
         return Stream.of(
-            new Case(FragmentType.MARQUEE, true, "none", true),
-            new Case(FragmentType.MARQUEE, false, "none", true),
-            new Case(FragmentType.MARQUEE, true, "existing", false),
-            new Case(FragmentType.MARQUEE, false, "existing", false),
-            new Case(FragmentType.MARQUEE, true, "missing", false),
-            new Case(FragmentType.MARQUEE, false, "missing", false),
+            new Case(FragmentType.TEXT, true, "none", true),
+            new Case(FragmentType.TEXT, false, "none", true),
+            new Case(FragmentType.TEXT, true, "existing", false),
+            new Case(FragmentType.TEXT, false, "existing", false),
+            new Case(FragmentType.TEXT, true, "missing", false),
+            new Case(FragmentType.TEXT, false, "missing", false),
             new Case(FragmentType.IMAGE, false, "none", true),
             new Case(FragmentType.IMAGE, false, "existing", true),
             new Case(FragmentType.IMAGE, false, "missing", false),
@@ -32,7 +32,7 @@ class ResolvedFragmentStateTest {
                     .year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Entry").build();
             if (!c.reference().equals("none")) fragment.setPersistedImageId(91L);
             if (c.reference().equals("existing")) fragment.setImage(Image.builder().id(91L).build());
-            Marquee marquee = c.marquee() ? Marquee.builder().id(44L).fragment(fragment).page(page)
+            Marquee marquee = c.marquee() ? Marquee.builder().id(44L).fragment(fragment)
                     .x(0d).y(0d).width(40d).height(40d).build() : null;
             var state = new ResolvedFragmentState(fragment, marquee);
             // Resolution itself tolerates legacy/incomplete state; only writes reject it.

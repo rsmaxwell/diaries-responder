@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.responder.model.Base;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 
@@ -42,6 +43,8 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 	private BigDecimal sequence;
 	private String text;
 	private Long pageId;
+	private Long diaryId;
+	private FragmentPlacement placement;
 	private FragmentType type;
 	/** Optional reusable Image reference, published explicitly even when null. */
 	private Long imageId;
@@ -66,6 +69,8 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 		this.day = fragment.getDay();
 		this.text = fragment.getText();
 		this.pageId = fragment.getPageId();
+		this.diaryId = fragment.getDiaryId();
+		this.placement = fragment.getPlacement();
 		this.type = fragment.getType();
 		this.imageId = fragment.getImageId();
 		this.imageLinkUrl = fragment.getImageLinkUrl();
@@ -94,7 +99,16 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 	List<String> getTopics() {
 		List<String> topics = new ArrayList<String>();
 		topics.add(String.format("diaries/fragments/%d", id));
-		topics.add(String.format("diaries/dates/%s/%s/%s/%s", year, month, day, id));
+		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.POSTAMBLE) {
+            if (diaryId == null || year == null) {
+                throw new IllegalStateException("Year-level Fragment requires Diary ID and year");
+            }
+            topics.add(String.format("diaries/years/%d/%d/%s/%d",
+                    diaryId, year, placement.name().toLowerCase(java.util.Locale.ROOT), id));
+        } else {
+            // Legacy DTOs with null placement still use the existing DATED topic until cutover.
+            topics.add(String.format("diaries/dates/%s/%s/%s/%s", year, month, day, id));
+        }
 		return topics;
 	}
 

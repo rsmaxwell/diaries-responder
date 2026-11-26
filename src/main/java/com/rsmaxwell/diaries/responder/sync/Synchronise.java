@@ -71,6 +71,7 @@ public class Synchronise {
 			"diaries/marquees/#",
 			"diaries/images/#",
 			"diaries/dates/#",
+            "diaries/years/#",
 			"diaries/people/#",
 			"diaries/roles/#"
 	};

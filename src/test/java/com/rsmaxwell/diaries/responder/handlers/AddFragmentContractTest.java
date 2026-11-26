@@ -29,7 +29,7 @@ class AddFragmentContractTest {
             DiaryContext context = new DiaryContext() {
                 @Override public Page inflatePage(Long id) { assertEquals(22L, id); return page; }
                 @Override public FragmentCreationResult saveMarqueeFragmentAndNormalise(Fragment fragment, Marquee marquee) {
-                    assertEquals(FragmentType.MARQUEE, fragment.getType()); assertNull(fragment.getImageId());
+                    assertEquals(FragmentType.TEXT, fragment.getType()); assertNull(fragment.getImageId());
                     assertSame(fragment, marquee.getFragment()); assertSame(page, marquee.getPage());
                     assertEquals(4, fragment.getSequence().scale());
                     assertEquals(12d, marquee.getX()); assertEquals(13d, marquee.getY());
@@ -55,10 +55,12 @@ class AddFragmentContractTest {
                 var payload = (FragmentPublishDTO) response.payload();
                 var json = new ObjectMapper().readTree(payload.toJson());
                 Set<String> fields = new HashSet<>(); json.fieldNames().forEachRemaining(fields::add);
-                assertEquals(Set.of("id", "version", "pageId", "type", "imageId", "imageLinkUrl", "year", "month", "day", "sequence", "text", "marqueeId", "lock"),
+                assertEquals(Set.of("id", "version", "pageId", "diaryId", "placement", "type", "imageId", "imageLinkUrl", "year", "month", "day", "sequence", "text", "marqueeId", "lock"),
                         fields);
                 assertEquals(123L, json.get("id").longValue()); assertEquals(44L, json.get("marqueeId").longValue());
-                assertEquals(22L, json.get("pageId").longValue()); assertEquals("MARQUEE", json.get("type").textValue());
+                assertEquals(22L, json.get("pageId").longValue()); assertEquals("TEXT", json.get("type").textValue());
+                assertEquals("DATED", json.get("placement").textValue());
+                assertEquals(7L, json.get("diaryId").longValue());
                 assertTrue(json.has("imageId")); assertTrue(json.get("imageId").isNull());
                 assertEquals(Set.of("diaries/fragments/123", "diaries/dates/1830/3/8/123",
                         "diaries/marquees/44", "diaries/diaries/7/22/44"), retained.keySet());

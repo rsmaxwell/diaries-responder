@@ -40,6 +40,18 @@ public class Fragment extends Base {
 	@JoinColumn(name = "page_id")
 	private Page page;
 
+	/** Explicit Diary ownership for annual pre/postamble content. */
+	@ManyToOne(optional = true)
+	@JoinColumn(name = "diary_id")
+	private Diary diary;
+
+	@Transient
+	private Long persistedDiaryId;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "placement", length = 16)
+	private FragmentPlacement placement;
+
 	/**
 	 * Retains the Page id when a persistence-oriented DTO is used without
 	 * inflating the Page object (for example sequence normalization).
@@ -90,6 +102,7 @@ public class Fragment extends Base {
 	public Fragment(FragmentDBDTO dto) {
 		copyCommonFieldsFrom(dto);
 		this.persistedPageId = dto.getPageId();
+		this.persistedDiaryId = dto.getDiaryId();
 		this.persistedImageId = dto.getImageId();
 		copyLockFrom(dto.getLock());
 	}
@@ -104,6 +117,7 @@ public class Fragment extends Base {
 	public Fragment(FragmentPublishDTO dto) {
 		copyCommonFieldsFrom(dto);
 		this.persistedPageId = dto.getPageId();
+		this.persistedDiaryId = dto.getDiaryId();
 		this.persistedImageId = dto.getImageId();
 		copyLockFrom(dto.getLock());
 	}
@@ -121,6 +135,7 @@ public class Fragment extends Base {
 			this.day = f.getDay();
 			this.text = f.getText();
 			this.type = f.getType();
+			this.placement = f.getPlacement();
 			this.imageLinkUrl = f.getImageLinkUrl();
 		} else if (dto instanceof FragmentPublishDTO f) {
 			this.sequence = f.getSequence();
@@ -129,6 +144,7 @@ public class Fragment extends Base {
 			this.day = f.getDay();
 			this.text = f.getText();
 			this.type = f.getType();
+			this.placement = f.getPlacement();
 			this.imageLinkUrl = f.getImageLinkUrl();
 		} else {
 			throw new IllegalArgumentException("Unsupported DTO type: " + dto.getClass());
@@ -148,6 +164,15 @@ public class Fragment extends Base {
 		return page == null ? persistedPageId : page.getId();
 	}
 
+	public Long getDiaryId() {
+		return diary != null ? diary.getId() : page != null && page.getDiary() != null ? page.getDiary().getId() : persistedDiaryId;
+	}
+
+	public void setDiary(Diary diary) {
+		this.diary = diary;
+		this.persistedDiaryId = diary == null ? null : diary.getId();
+	}
+
 	public void setPage(Page page) {
 		this.page = page;
 		this.persistedPageId = page == null ? null : page.getId();
@@ -164,6 +189,15 @@ public class Fragment extends Base {
 		if (this.id.longValue() != other.id.longValue()) {
 			return true;
 		}
+		if (this.placement != other.placement) {
+			return true;
+		}
+        if (!java.util.Objects.equals(this.getDiaryId(), other.getDiaryId())) {
+            return true;
+        }
+        if (!java.util.Objects.equals(this.getPageId(), other.getPageId())) {
+            return true;
+        }
 		if (this.year.longValue() != other.year.longValue()) {
 			return true;
 		}

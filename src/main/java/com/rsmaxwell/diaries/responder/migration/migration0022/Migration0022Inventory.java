@@ -43,11 +43,11 @@ public final class Migration0022Inventory {
 			       f.text,
 			       md5(f.text) as text_md5,
 			       m.id as marquee_id,
-			       m.page_id as inferred_page_id,
+			       %s as inferred_page_id,
 			       p.id as valid_page_id
 			from fragment f
 			left join marquee m on m.fragment_id = f.id
-			left join page p on p.id = m.page_id
+			left join page p on p.id = %s
 			order by f.id, m.id
 			""";
 
@@ -99,7 +99,12 @@ public final class Migration0022Inventory {
 
 	static List<InventoryRecord> readInventory(Connection connection) throws Exception {
 		Map<Long, MutableRecord> rows = new LinkedHashMap<>();
-		try (PreparedStatement statement = connection.prepareStatement(QUERY);
+		boolean legacyMarqueePageColumn;
+		try (var columns = connection.getMetaData().getColumns(null, "public", "marquee", "page_id")) {
+			legacyMarqueePageColumn = columns.next();
+		}
+		String pageExpression = legacyMarqueePageColumn ? "m.page_id" : "f.page_id";
+		try (PreparedStatement statement = connection.prepareStatement(QUERY.formatted(pageExpression, pageExpression));
 				ResultSet result = statement.executeQuery()) {
 			while (result.next()) {
 				long fragmentId = result.getLong("id");

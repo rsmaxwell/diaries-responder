@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
@@ -74,11 +75,14 @@ public class DeleteFragment extends RequestHandler {
 			// Deletion changes the chronology just like a drag/drop move. Close the
 			// resulting gap in the same transaction so the database never commits a
 			// date that relies on startup normalisation to become contiguous again.
-			normalisedFragments = FragmentSequenceNormaliser.normaliseDate(
-					fragmentRepository,
-					fragment.getYear(),
-					fragment.getMonth(),
-					fragment.getDay());
+			FragmentPlacement placement = fragment.getPlacement();
+			if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.POSTAMBLE) {
+				normalisedFragments = FragmentSequenceNormaliser.normaliseAnnual(
+						fragmentRepository, fragment.getDiaryId(), fragment.getYear(), placement);
+			} else {
+				normalisedFragments = FragmentSequenceNormaliser.normaliseDate(
+						fragmentRepository, fragment.getYear(), fragment.getMonth(), fragment.getDay());
+			}
 
 			tx.commit();
 		} catch (Exception failure) {

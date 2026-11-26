@@ -4,7 +4,6 @@ import com.rsmaxwell.diaries.responder.dto.MarqueeDBDTO;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -25,11 +24,6 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 public class Marquee extends Base {
 
-	@NonNull
-	@ManyToOne
-	@JoinColumn(name = "page_id")
-	private Page page;
-
 	@OneToOne(optional = false)
 	@JoinColumn(name = "fragment_id", nullable = false, unique = true)
 	private Fragment fragment;
@@ -46,15 +40,22 @@ public class Marquee extends Base {
 	@NonNull
 	private Double height;
 
-	public Marquee(Page page, Fragment fragment, MarqueeDBDTO dto) {
+	public Marquee(Fragment fragment, MarqueeDBDTO dto) {
 		this.id = dto.getId();
-		this.page = page;
+		if (fragment == null || fragment.getPage() == null)
+			throw new IllegalArgumentException("Marquee page must equal its Fragment page");
 		this.fragment = fragment;
 		this.x = dto.getX();
 		this.y = dto.getY();
 		this.width = dto.getWidth();
 		this.height = dto.getHeight();
 		this.version = dto.getVersion();
+	}
+
+	/** Compatibility accessor: Page ownership is always derived from Fragment. */
+	@jakarta.persistence.Transient
+	public Page getPage() {
+		return fragment == null ? null : fragment.getPage();
 	}
 
 	public boolean keyFieldsChanged(Marquee other) {

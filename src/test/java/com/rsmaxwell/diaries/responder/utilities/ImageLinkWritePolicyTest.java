@@ -52,7 +52,7 @@ class ImageLinkWritePolicyTest {
     }
 
     @Test void nonImageCannotAcquireLinkAndValidUrlPreservesEncodedPath() throws Exception {
-        Fragment f=new Fragment(); f.setType(FragmentType.MARQUEE);
+        Fragment f=new Fragment(); f.setType(FragmentType.TEXT);
         assertThrows(RpcStatusException.class,()->ImageLinkWritePolicy.apply(
                 Map.of("imageLinkUrl","https://good.invalid"),f));
         assertEquals("http://example.invalid/a?x=1&y=%C3%A9#z",

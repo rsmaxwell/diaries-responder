@@ -62,6 +62,7 @@ class SynchroniseCallbackTest {
                 "diaries/marquees/#",
                 "diaries/images/#",
                 "diaries/dates/#",
+                "diaries/years/#",
                 "diaries/people/#",
                 "diaries/roles/#"
         },Synchronise.SNAPSHOT_TOPIC_FILTERS);

@@ -4,7 +4,6 @@ import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Image;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
-import java.util.Objects;
 
 public class ResolvedFragmentState {
 	private final Fragment fragment;
@@ -22,7 +21,7 @@ public class ResolvedFragmentState {
 		if (fragment.getType() == FragmentType.IMAGE) {
 			if (fragment.getImageId() != null && getImage() == null)
 				throw new IllegalArgumentException("Fragment Image reference is unresolved");
-		} else if (fragment.getType() == FragmentType.MARQUEE) {
+		} else if (fragment.getType() == FragmentType.TEXT) {
 			if (fragment.getImageLinkUrl() != null) throw new IllegalArgumentException("MARQUEE fragment cannot have a link");
 			if (fragment.getImageId() != null) throw new IllegalArgumentException("MARQUEE fragment cannot reference an Image");
 		} else {
@@ -35,8 +34,7 @@ public class ResolvedFragmentState {
 			}
 		}
 		if (marquee != null && (marquee.getFragment() != fragment
-				|| marquee.getPage() == null || fragment.getPageId() == null
-				|| !Objects.equals(marquee.getPage().getId(), fragment.getPageId())))
+				|| fragment.getPageId() == null || fragment.getPage() == null))
 			throw new IllegalArgumentException("Marquee must belong to the same Fragment and Page");
 	}
 

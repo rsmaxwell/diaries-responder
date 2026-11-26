@@ -5,9 +5,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.paho.mqttv5.common.packet.UserProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
@@ -20,6 +23,7 @@ import com.rsmaxwell.mqtt.rpc.responder.RequestHandler;
 
 /** Creates an IMAGE fragment in the existing Page/date chronology. */
 public class AddImageFragment extends RequestHandler {
+    private static final Logger log = LoggerFactory.getLogger(AddImageFragment.class);
     @Override
     public Response handleRequest(Object ctx, Map<String, Object> args, List<UserProperty> properties) throws Exception {
         DiaryContext context = (DiaryContext) ctx;
@@ -46,7 +50,7 @@ public class AddImageFragment extends RequestHandler {
                 throw new IllegalArgumentException("Text must be a string of at most 4096 characters");
             Long imageId = args.get("imageId") == null ? null : positiveId(args.get("imageId"));
             // Caller type/marquee/id fields cannot override server-authoritative identity.
-            candidate = Fragment.builder().version(0L).type(FragmentType.IMAGE).persistedImageId(imageId)
+            candidate = Fragment.builder().version(0L).type(FragmentType.IMAGE).placement(FragmentPlacement.DATED).persistedImageId(imageId)
                     .year(year).month(month).day(day).sequence(sequence).text(text).build();
         } catch (Exception invalid) {
             throw RpcStatusException.badRequest("Invalid pageId, date, sequence, text or imageId");
@@ -67,6 +71,8 @@ public class AddImageFragment extends RequestHandler {
         } catch (IllegalArgumentException invalidReference) {
             throw RpcStatusException.badRequest("Image reference could not be resolved");
         } catch (Exception failure) {
+            log.error("Unable to save IMAGE Fragment (pageId={}, date={}-{}-{}, imageId={})",
+                    pageId, candidate.getYear(), candidate.getMonth(), candidate.getDay(), candidate.getImageId(), failure);
             throw RpcStatusException.internalError("Unable to save Image Fragment");
         }
         Fragment saved = creation.getFragment();

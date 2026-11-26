@@ -40,7 +40,7 @@ class UpdateFragmentImageTest {
         UpdateFragment.applyImageSelection(context,Map.of("imageId",91L),f);assertEquals(91L,f.getImageId());
     }
     @Test void marqueeAndLegacyNullCannotAcquireImages() throws Exception {
-        for(var type:new FragmentType[]{FragmentType.MARQUEE,null}) {
+        for(var type:new FragmentType[]{FragmentType.TEXT,null}) {
             var f=fragment(type,null);
             UpdateFragment.applyImageSelection(context,Map.of(),f);
             Map<String,Object> clear=new HashMap<>();clear.put("imageId",null);
@@ -58,9 +58,20 @@ class UpdateFragmentImageTest {
     @Test void identityKeysMayConfirmButCannotChangeOwnership() throws Exception {
         var f=fragment(FragmentType.IMAGE,91L);
         UpdateFragment.requireUnchangedIdentity(Map.of("pageId",22,"type","IMAGE"),f);
-        for(var args:List.of(Map.<String,Object>of("pageId",23),Map.<String,Object>of("type","MARQUEE"),Map.<String,Object>of("pageId",22.5)))
+        for(var args:List.of(Map.<String,Object>of("pageId",23),Map.<String,Object>of("type","TEXT"),Map.<String,Object>of("pageId",22.5)))
             assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(args,f));
         Map<String,Object> clear=new HashMap<>();clear.put("type",null);
         assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(clear,f));
     }
+    @Test void annualIdentityMayBeConfirmedButNotSilentlyReassigned() throws Exception {
+        var f=Fragment.builder().id(901L).type(FragmentType.TEXT)
+                .placement(FragmentPlacement.PREAMBLE).persistedDiaryId(4L)
+                .year(1832).month(1).day(1).sequence(BigDecimal.ONE).text("Introduction").build();
+        UpdateFragment.requireUnchangedIdentity(Map.of("diaryId",4,"placement","PREAMBLE","year",1832),f);
+        assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(Map.of("diaryId",5),f));
+        assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(Map.of("placement","DATED"),f));
+        assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(Map.of("year",1833),f));
+        assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(Map.of("pageId",972),f));
+    }
+
 }

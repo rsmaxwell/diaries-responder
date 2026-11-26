@@ -1,6 +1,7 @@
 package com.rsmaxwell.diaries.responder.utilities;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
@@ -128,23 +129,26 @@ class DiaryContextTest {
 		page.setId(10L);
 		var fragment = com.rsmaxwell.diaries.responder.model.Fragment.builder().page(page).type(FragmentType.IMAGE)
 				.year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Image").build();
-		var marquee = com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(fragment).page(page)
+		var marquee = com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(fragment)
 				.x(0d).y(0d).width(40d).height(40d).build();
 		var state = new ResolvedFragmentState(fragment, marquee);
 		// 0051: an IMAGE Fragment may own a Marquee on the same Page.
 		org.junit.jupiter.api.Assertions.assertDoesNotThrow(state::validateForWrite);
 		assertEquals(FragmentType.IMAGE, fragment.getType());
 		// A MARQUEE Fragment must still reject an Image reference.
-		fragment.setType(FragmentType.MARQUEE);
+		fragment.setType(FragmentType.TEXT);
 		state.validateForWrite();
 		fragment.setPersistedImageId(91L);
 		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
 		fragment.setImage(null);
 		var otherPage = new com.rsmaxwell.diaries.responder.model.Page();
 		otherPage.setId(11L);
-		marquee.setPage(otherPage);
-		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
-		marquee.setPage(page);
+		// Page is derived: changing the owning Fragment immediately changes the Marquee view.
+		fragment.setPage(otherPage);
+		assertSame(otherPage, marquee.getPage());
+		org.junit.jupiter.api.Assertions.assertDoesNotThrow(state::validateForWrite);
+		fragment.setPage(page);
+		assertSame(page, marquee.getPage());
 		marquee.setFragment(new com.rsmaxwell.diaries.responder.model.Fragment());
 		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
 		fragment.setType(null);

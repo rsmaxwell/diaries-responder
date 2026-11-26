@@ -105,6 +105,7 @@ public class Responder {
 		messageHandler.putHandler("updateDiary", new UpdateDiary());
 		messageHandler.putHandler("addImageFragment", new com.rsmaxwell.diaries.responder.handlers.AddImageFragment());
 		messageHandler.putHandler("addFragment", new AddFragment());
+		messageHandler.putHandler("addAnnualFragment", new com.rsmaxwell.diaries.responder.handlers.AddAnnualFragment());
 		messageHandler.putHandler("addMarquee", new AddMarquee());
 		messageHandler.putHandler("updateMarquee", new UpdateMarquee());
 		messageHandler.putHandler("updateFragment", new UpdateFragment());
@@ -273,7 +274,7 @@ public class Responder {
 		log.debug(String.format("    normaliseOnStartup: %8s", config.getNormaliseOnStartup()));
 
 		// @formatter:off
-		try (EntityManagerFactory entityManagerFactory = GetEntityManager.adminFactory(dbConfig); 
+		try (EntityManagerFactory entityManagerFactory = GetEntityManager.adminFactory(dbConfig);
 			 EntityManager entityManager = entityManagerFactory.createEntityManager()) {
 			// @formatter:on
 

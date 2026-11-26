@@ -538,7 +538,7 @@ class ImageWiringIntegrationTest {
             assertEquals(FragmentType.IMAGE,context.getFragmentRepository().findById(a.getId()).orElseThrow().getType());
             args.put("sequence",30); args.put("x",0d); args.put("y",0d); args.put("width",40d); args.put("height",40d);
             var marquee = (com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO) new com.rsmaxwell.diaries.responder.handlers.AddFragment().handleRequest(context,args,auth).payload();
-            assertEquals(FragmentType.MARQUEE,marquee.getType()); assertNotNull(marquee.getMarqueeId());
+            assertEquals(FragmentType.TEXT,marquee.getType()); assertNotNull(marquee.getMarqueeId());
             var update = new com.rsmaxwell.diaries.responder.handlers.UpdateFragment();
             for (Long reference : new Long[] {first.getId(),second.getId(),null}) {
                 Fragment before = lockStep7(empty.getId(),42L);
@@ -832,11 +832,11 @@ class ImageWiringIntegrationTest {
             int[] sequence={40,20,10,30};
             for(int i=0;i<4;i++) {
                 boolean isImage=i%2==1;
-                var fragment=Fragment.builder().page(page).type(isImage?FragmentType.IMAGE:FragmentType.MARQUEE)
+                var fragment=Fragment.builder().page(page).type(isImage?FragmentType.IMAGE:FragmentType.TEXT)
                         .image(isImage?image:null).year(2091).month(3).day(8).sequence(BigDecimal.valueOf(sequence[i])).text("Mixed").build();
                 if(isImage)ids.add(context.saveImageFragment(fragment).getFragment().getId());
                 else {
-                    var marquee=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(fragment).page(page).x(0d).y(0d).width(40d).height(40d).build();
+                    var marquee=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(fragment).x(0d).y(0d).width(40d).height(40d).build();
                     var saved=context.saveMarqueeFragment(fragment,marquee);ids.add(saved.getFragment().getId());marqueeIds.add(saved.getMarquee().getId());
                     String marqueePayload=new com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO(saved.getMarquee()).toJson();
                     retained.put("diaries/marquees/"+saved.getMarquee().getId(),marqueePayload);
@@ -861,8 +861,8 @@ class ImageWiringIntegrationTest {
             }
             var geometry=new HashMap<String,Object>(Map.of("pageId",page.getId(),"fragmentId",ids.get(1),"x",0d,"y",0d,"width",40d,"height",40d));
             assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,()->new com.rsmaxwell.diaries.responder.handlers.AddMarquee().handleRequest(context,geometry,auth));
-            // Seed a legacy-invalid relationship to exercise rejection and explicit repair.
-            var invalid=com.rsmaxwell.diaries.responder.model.Marquee.builder().page(page).fragment(context.inflateFragment(ids.get(1))).x(0d).y(0d).width(40d).height(40d).build();
+            // Attach an IMAGE Marquee directly to exercise lock and version rejection.
+            var invalid=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(context.inflateFragment(ids.get(1))).x(0d).y(0d).width(40d).height(40d).build();
             em.getTransaction().begin();Long invalidId=context.getMarqueeRepository().save(invalid);em.getTransaction().commit();marqueeIds.add(invalidId);
             geometry.put("id",invalidId);geometry.put("version",0L);
             assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,()->new com.rsmaxwell.diaries.responder.handlers.UpdateMarquee().handleRequest(context,geometry,auth));
@@ -969,8 +969,8 @@ class ImageWiringIntegrationTest {
             assertEquals(0,BigDecimal.ONE.compareTo(moved.getSequence()));assertNull(moved.getLock());
             assertFalse(retained.containsKey("diaries/dates/2090/3/8/"+id));
             assertEquals(retained.get("diaries/fragments/"+id),retained.get("diaries/dates/2090/3/9/"+id));
-            candidate.setType(FragmentType.MARQUEE);candidate.setImage(null);candidate.setDay(10);
-            var marquee=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(candidate).page(page).x(0d).y(0d).width(40d).height(40d).build();
+            candidate.setType(FragmentType.TEXT);candidate.setImage(null);candidate.setDay(10);
+            var marquee=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(candidate).x(0d).y(0d).width(40d).height(40d).build();
             var saved=context.saveMarqueeFragment(candidate,marquee);Long marqueeFragment=saved.getFragment().getId();created.add(marqueeFragment);marqueeId=saved.getMarquee().getId();
             var marqueeBefore=lockStep7(marqueeFragment,42L);handler.handleRequest(context,step7Args(marqueeBefore),auth);
             assertNull(repository.findById(marqueeFragment).orElseThrow().getImageId());
@@ -1135,10 +1135,10 @@ class ImageWiringIntegrationTest {
 			assertThrows(IllegalArgumentException.class, () -> context.saveImageFragment(candidate));
 			assertFalse(em.getTransaction().isActive());
 			candidate.setImage(null);
-			candidate.setType(FragmentType.MARQUEE);
+			candidate.setType(FragmentType.TEXT);
 			assertThrows(IllegalArgumentException.class, () -> context.saveImageFragment(candidate));
 			var marquee = com.rsmaxwell.diaries.responder.model.Marquee.builder().version(0L)
-					.fragment(candidate).page(page).x(1d).y(2d).width(40d).height(50d).build();
+					.fragment(candidate).x(1d).y(2d).width(40d).height(50d).build();
 			candidate.setImage(image);
 			assertThrows(IllegalArgumentException.class, () -> context.saveMarqueeFragment(candidate, marquee));
 			candidate.setImage(null);

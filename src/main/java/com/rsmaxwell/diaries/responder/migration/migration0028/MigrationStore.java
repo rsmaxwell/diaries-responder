@@ -27,10 +27,14 @@ public final class MigrationStore {
     public record Catalogue(long id, String relativePath, String checksum) { }
     private final Connection connection;
     private final ImagePathPolicy paths;
+    private final boolean legacyMarqueePageColumn;
 
     public MigrationStore(Connection connection, Path filesRoot) throws Exception {
         this.connection = connection;
         this.paths = new ImagePathPolicy(filesRoot);
+        try (var columns = connection.getMetaData().getColumns(null, "public", "marquee", "page_id")) {
+            this.legacyMarqueePageColumn = columns.next();
+        }
     }
     public String filesRoot() {return paths.root().toString();}
     public String databaseIdentity() throws Exception {
@@ -51,11 +55,12 @@ public final class MigrationStore {
                 select f.id, f.version, f.type, f.page_id, f.image_id,
                        f.year,f.month,f.day,f.sequence,f.text,f.image_link_url,
                        f.lock_user_id,f.lock_session_id,
-                       m.id as marquee_id,m.page_id as marquee_page_id,m.version as marquee_version,
+                       m.id as marquee_id, %s as marquee_page_id,m.version as marquee_version,
                        m.x as marquee_x,m.y as marquee_y,m.width as marquee_width,m.height as marquee_height
                 from public.fragment f left join public.marquee m on m.fragment_id=f.id
                 where f.id=?
-                """ + (lockRow ? " for update of f" : "");
+                """.formatted(legacyMarqueePageColumn ? "m.page_id" : "CASE WHEN m.id IS NOT NULL THEN f.page_id END")
+                + (lockRow ? " for update of f" : "");
         try(var stmt=connection.prepareStatement(sql)) {
             stmt.setLong(1,id);
             try(var rs=stmt.executeQuery()) {

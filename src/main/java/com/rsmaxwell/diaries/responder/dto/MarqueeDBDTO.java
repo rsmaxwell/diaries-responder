@@ -21,7 +21,6 @@ public class MarqueeDBDTO extends Base implements Jsonable {
 
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
-	private Long pageId;
 	private Long fragmentId;
 	private Double x;
 	private Double y;

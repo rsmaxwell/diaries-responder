@@ -135,7 +135,7 @@ class FragmentLifecycleContractTest {
     }
     Marquee marqueeCopy(Marquee original, Fragment fragment) {
         return Marquee.builder().id(original.getId()).version(original.getVersion())
-                .page(original.getPage()).fragment(fragment).x(original.getX()).y(original.getY())
+                .fragment(fragment).x(original.getX()).y(original.getY())
                 .width(original.getWidth()).height(original.getHeight()).build();
     }
     FragmentDBDTO dbDto(Fragment f) {
@@ -149,7 +149,7 @@ class FragmentLifecycleContractTest {
         Fragment f = Fragment.builder().id(id).version(0L).page(page).type(type).image(type == FragmentType.IMAGE ? shared : null)
                 .year(1830).month(3).day(8).sequence(sequence).text("Entry").build();
         rows.put(id, f);
-        if (marquee) marquees.put(id, Marquee.builder().id(id + 100).page(page).fragment(f).x(0d).y(0d).width(40d).height(40d).build());
+        if (marquee) marquees.put(id, Marquee.builder().id(id + 100).fragment(f).x(0d).y(0d).width(40d).height(40d).build());
         FragmentPublishDTO dto = new FragmentPublishDTO(f, marquees.get(id));
         retained.put("diaries/fragments/" + id, dto.toJson()); retained.put("diaries/dates/1830/3/8/" + id, dto.toJson());
         return f;
@@ -161,7 +161,7 @@ class FragmentLifecycleContractTest {
     }
     @Test void sameLockOwnershipConflictAndUnlockContractForBothTypes() throws Exception {
         for (FragmentType type : FragmentType.values()) {
-            long id = type == FragmentType.IMAGE ? 123L : 124L; seed(id, type, type == FragmentType.MARQUEE);
+            long id = type == FragmentType.IMAGE ? 123L : 124L; seed(id, type, type == FragmentType.TEXT);
             var response = new LockFragment().handleRequest(context, Map.of("id", id), auth(42L, "mine"));
             assertEquals(200, response.status().code()); assertEquals(id, response.payload());
             assertTrue(rows.get(id).getLock().isLockedBy(42L, "mine"));
@@ -194,12 +194,12 @@ class FragmentLifecycleContractTest {
         assertFalse(retained.containsKey("diaries/fragments/123")); assertFalse(retained.containsKey("diaries/dates/1830/3/8/123"));
     }
     @Test void deletingMiddleImageFragmentNormalisesAndPublishesSurvivingChronology() throws Exception {
-        seed(4L, FragmentType.MARQUEE, true, new BigDecimal("1.0000"));
-        seed(5L, FragmentType.MARQUEE, true, new BigDecimal("2.0000"));
+        seed(4L, FragmentType.TEXT, true, new BigDecimal("1.0000"));
+        seed(5L, FragmentType.TEXT, true, new BigDecimal("2.0000"));
         seed(2332L, FragmentType.IMAGE, false, new BigDecimal("3.0000"));
-        seed(1L, FragmentType.MARQUEE, true, new BigDecimal("4.0000"));
-        seed(2L, FragmentType.MARQUEE, true, new BigDecimal("5.0000"));
-        seed(3L, FragmentType.MARQUEE, true, new BigDecimal("6.0000"));
+        seed(1L, FragmentType.TEXT, true, new BigDecimal("4.0000"));
+        seed(2L, FragmentType.TEXT, true, new BigDecimal("5.0000"));
+        seed(3L, FragmentType.TEXT, true, new BigDecimal("6.0000"));
 
         String imageBefore = retained.get("diaries/images/91");
         var response = new DeleteFragment().handleRequest(context, Map.of("id", 2332L), auth(42L, "mine"));
@@ -242,11 +242,11 @@ class FragmentLifecycleContractTest {
         assertEquals(0, rollbacks);
     }
     @Test void addingMiddleImageFragmentNormalisesAndPublishesSurvivingChronology() throws Exception {
-        seed(4L, FragmentType.MARQUEE, true, new BigDecimal("1.0000"));
-        seed(5L, FragmentType.MARQUEE, true, new BigDecimal("2.0000"));
-        seed(1L, FragmentType.MARQUEE, true, new BigDecimal("3.0000"));
-        seed(2L, FragmentType.MARQUEE, true, new BigDecimal("4.0000"));
-        seed(3L, FragmentType.MARQUEE, true, new BigDecimal("5.0000"));
+        seed(4L, FragmentType.TEXT, true, new BigDecimal("1.0000"));
+        seed(5L, FragmentType.TEXT, true, new BigDecimal("2.0000"));
+        seed(1L, FragmentType.TEXT, true, new BigDecimal("3.0000"));
+        seed(2L, FragmentType.TEXT, true, new BigDecimal("4.0000"));
+        seed(3L, FragmentType.TEXT, true, new BigDecimal("5.0000"));
 
         var args = new HashMap<String,Object>(Map.of(
                 "pageId", 22L, "year", 1830, "month", 3, "day", 8,
@@ -257,6 +257,7 @@ class FragmentLifecycleContractTest {
         long createdId = created.getId();
 
         assertEquals(FragmentType.IMAGE, rows.get(createdId).getType());
+        assertEquals(FragmentPlacement.DATED, rows.get(createdId).getPlacement());
         assertEquals(91L, rows.get(createdId).getImageId());
         assertEquals(new BigDecimal("3.0000"), rows.get(createdId).getSequence());
         assertEquals(new BigDecimal("4.0000"), rows.get(1L).getSequence());
@@ -288,11 +289,11 @@ class FragmentLifecycleContractTest {
     }
 
     @Test void addingMiddleMarqueeFragmentNormalisesAndPublishesSurvivingChronology() throws Exception {
-        seed(4L, FragmentType.MARQUEE, true, new BigDecimal("1.0000"));
+        seed(4L, FragmentType.TEXT, true, new BigDecimal("1.0000"));
         seed(5L, FragmentType.IMAGE, false, new BigDecimal("2.0000"));
-        seed(1L, FragmentType.MARQUEE, true, new BigDecimal("3.0000"));
+        seed(1L, FragmentType.TEXT, true, new BigDecimal("3.0000"));
         seed(2L, FragmentType.IMAGE, false, new BigDecimal("4.0000"));
-        seed(3L, FragmentType.MARQUEE, true, new BigDecimal("5.0000"));
+        seed(3L, FragmentType.TEXT, true, new BigDecimal("5.0000"));
 
         var args = new HashMap<String,Object>(Map.of(
                 "pageId", 22L, "year", 1830, "month", 3, "day", 8,
@@ -304,7 +305,7 @@ class FragmentLifecycleContractTest {
         long createdId = created.getId();
         long marqueeId = created.getMarqueeId();
 
-        assertEquals(FragmentType.MARQUEE, rows.get(createdId).getType());
+        assertEquals(FragmentType.TEXT, rows.get(createdId).getType());
         assertNull(rows.get(createdId).getImageId());
         assertEquals(new BigDecimal("3.0000"), rows.get(createdId).getSequence());
         assertEquals(new BigDecimal("4.0000"), rows.get(1L).getSequence());

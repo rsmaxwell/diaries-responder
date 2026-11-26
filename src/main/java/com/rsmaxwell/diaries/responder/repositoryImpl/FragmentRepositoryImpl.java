@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.diaries.responder.utilities.SqlBuilder;
@@ -57,6 +58,8 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 		list.add("day");
 		list.add("text");
 		list.add("page_id");
+		list.add("diary_id");
+		list.add("placement");
 		list.add("type");
 		list.add("image_id");
 		list.add("image_link_url");
@@ -80,6 +83,8 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 		list.add(entity.getDay());
 		list.add(entity.getText());
 		list.add(entity.getPageId());
+		list.add(entity.getDiaryId());
+		list.add(entity.getPlacement() == null ? null : entity.getPlacement().name());
 		list.add(entity.getType());
 		list.add(entity.getImageId());
 		list.add(entity.getImageLinkUrl());
@@ -112,16 +117,17 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 		Integer day = getIntegerFromSqlResult(result, 5, null);
 		String text = getStringFromSqlResult(result, 6, null);
 		Long pageId = getLongFromSqlResult(result, 7, null);
-		FragmentType type = FragmentType.fromDatabaseValue(getStringFromSqlResult(result, 8, null));
-
-		Long imageId = getLongFromSqlResult(result, 9, null);
-		String imageLinkUrl = getStringFromSqlResult(result, 10, null);
-
-		Long lockUserId = getLongFromSqlResult(result, 11, null);
-		String lockUserName = getStringFromSqlResult(result, 12, null);
-		String lockKnownAs = getStringFromSqlResult(result, 13, null);
-		Long lockTimeStamp = getLongFromSqlResult(result, 14, null);
-		String lockSessionId = getStringFromSqlResult(result, 15, null);
+        Long diaryId = getLongFromSqlResult(result, 8, null);
+        String placementValue = getStringFromSqlResult(result, 9, null);
+        FragmentPlacement placement = placementValue == null ? null : FragmentPlacement.valueOf(placementValue);
+        FragmentType type = FragmentType.fromDatabaseValue(getStringFromSqlResult(result, 10, null));
+        Long imageId = getLongFromSqlResult(result, 11, null);
+        String imageLinkUrl = getStringFromSqlResult(result, 12, null);
+        Long lockUserId = getLongFromSqlResult(result, 13, null);
+        String lockUserName = getStringFromSqlResult(result, 14, null);
+        String lockKnownAs = getStringFromSqlResult(result, 15, null);
+        Long lockTimeStamp = getLongFromSqlResult(result, 16, null);
+        String lockSessionId = getStringFromSqlResult(result, 17, null);
 
 		LockInfo lock = null;
 
@@ -143,6 +149,8 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 				.sequence(sequence)
 				.text(text)
 				.pageId(pageId)
+                .diaryId(diaryId)
+                .placement(placement)
 				.type(type)
 				.imageId(imageId)
 				.imageLinkUrl(imageLinkUrl)
@@ -173,7 +181,17 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 				.build();
 		// @formatter:on
 
-		return find(where);
+		return find(where + " and (placement = 'DATED' or placement is null)");
+	}
+
+	@Override
+	public Iterable<FragmentDBDTO> findAllByAnnualPlacement(Long diaryId, Integer year, FragmentPlacement placement) {
+		if (diaryId == null || diaryId <= 0 || year == null
+				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.POSTAMBLE)) {
+			throw new IllegalArgumentException("An annual sequence requires Diary, year and annual placement");
+		}
+		return find("diary_id = " + diaryId + " and year = " + year
+				+ " and placement = '" + placement.name() + "'");
 	}
 
 	@Override
@@ -234,7 +252,7 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 
 		// @formatter:off
 	    String sql = SqlBuilder.create()
-	        .select("f.id, f.version, f.sequence, f.year, f.month, f.day, f.text, f.page_id, f.type, f.image_id, f.image_link_url, " +
+	        .select("f.id, f.version, f.sequence, f.year, f.month, f.day, f.text, f.page_id, f.diary_id, f.placement, f.type, f.image_id, f.image_link_url, " +
 	                "f.lock_user_id, f.lock_username, f.lock_known_as, f.lock_timestamp, f.lock_session_id")
 	        .from("fragment f")
 	        .leftJoin("marquee m").on("f.id = m.fragment_id")
@@ -256,7 +274,7 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 
 		// @formatter:off
 	    String sql = SqlBuilder.create()
-	        .select("f.id, f.version, f.sequence, f.year, f.month, f.day, f.text, f.page_id, f.type, f.image_id, f.image_link_url, " +
+	        .select("f.id, f.version, f.sequence, f.year, f.month, f.day, f.text, f.page_id, f.diary_id, f.placement, f.type, f.image_id, f.image_link_url, " +
 	                "f.lock_user_id, f.lock_username, f.lock_known_as, f.lock_timestamp, f.lock_session_id")
 	        .from("fragment f")
 	        .innerJoin("marquee m").on("m.fragment_id = f.id")
@@ -281,7 +299,7 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 
 		// @formatter:off
 	    String sql = SqlBuilder.create()
-	        .select("id, version, sequence, year, month, day, text, page_id, type, image_id, image_link_url, " +
+	        .select("id, version, sequence, year, month, day, text, page_id, diary_id, placement, type, image_id, image_link_url, " +
 	                "lock_user_id, lock_username, lock_known_as, lock_timestamp, lock_session_id")
 	        .from("fragment")
 	        .where("lock_user_id is not null")

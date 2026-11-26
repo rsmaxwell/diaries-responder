@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
@@ -45,13 +46,23 @@ public class NormaliseFragments extends RequestHandler {
 		log.info("NormaliseFragments.handleRequest: get the date arguments");
 
 		Integer year;
-		Integer month;
-		Integer day;
+		Integer month = null;
+		Integer day = null;
+		Long diaryId = null;
+		FragmentPlacement placement;
 		try {
 			year = Utilities.getInteger(args, "year");
-			month = Utilities.getInteger(args, "month");
-			day = Utilities.getInteger(args, "day");
-
+			Object requestedPlacement = args.get("placement");
+			placement = requestedPlacement == null ? FragmentPlacement.DATED
+					: FragmentPlacement.valueOf(requestedPlacement.toString());
+			if (placement == FragmentPlacement.DATED) {
+				month = Utilities.getInteger(args, "month");
+				day = Utilities.getInteger(args, "day");
+				java.time.LocalDate.of(year, month, day);
+			} else {
+				diaryId = Utilities.getLong(args, "diaryId");
+				if (diaryId == null || diaryId <= 0) throw new IllegalArgumentException("Positive diaryId required");
+			}
 		} catch (Exception e) {
 			log.info("NormaliseFragments.handleRequest: args: " + mapper.writeValueAsString(args));
 			throw RpcStatusException.badRequest(e.getMessage());
@@ -64,7 +75,9 @@ public class NormaliseFragments extends RequestHandler {
 
 		tx.begin();
 		try {
-			updates = FragmentSequenceNormaliser.normaliseDate(fragmentRepository, year, month, day);
+			updates = placement == FragmentPlacement.DATED
+					? FragmentSequenceNormaliser.normaliseDate(fragmentRepository, year, month, day)
+					: FragmentSequenceNormaliser.normaliseAnnual(fragmentRepository, diaryId, year, placement);
 			tx.commit();
 
 		} catch (Exception ex) {

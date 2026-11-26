@@ -28,6 +28,8 @@ class AddImageFragmentTest {
             @Override public FragmentCreationResult saveImageFragmentAndNormalise(Fragment fragment) {
                 if (missingImage) throw new IllegalArgumentException("missing");
                 if (saveFailure) throw new IllegalStateException("private database details");
+                assertEquals(FragmentPlacement.DATED, fragment.getPlacement(), "New IMAGE fragments must satisfy the migrated NOT NULL placement constraint");
+                assertEquals(FragmentType.IMAGE, fragment.getType());
                 saved = fragment; saved.setId(123L); committed = true;
                 return new FragmentCreationResult(new ResolvedFragmentState(saved, null), List.of());
             }
@@ -66,7 +68,7 @@ class AddImageFragmentTest {
             var reply=new AddImageFragment().handleRequest(context,args,auth("EDITOR","ACTIVE",5));
             assertEquals(200,reply.status().code());
             var dto=(FragmentPublishDTO)reply.payload();
-            assertEquals(FragmentType.IMAGE,dto.getType()); assertEquals(reference,dto.getImageId()); assertNull(dto.getMarqueeId());
+            assertEquals(FragmentType.IMAGE,dto.getType()); assertEquals(FragmentPlacement.DATED,dto.getPlacement()); assertEquals(reference,dto.getImageId()); assertNull(dto.getMarqueeId());
             assertEquals(4,dto.getSequence().scale());
             assertEquals(Set.of("diaries/fragments/123","diaries/dates/1830/3/8/123"),retained.keySet());
             assertEquals(dto.toJson(),retained.get("diaries/fragments/123"));

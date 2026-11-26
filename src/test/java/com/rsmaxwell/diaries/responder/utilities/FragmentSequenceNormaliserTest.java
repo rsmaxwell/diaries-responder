@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
@@ -109,7 +110,7 @@ class FragmentSequenceNormaliserTest {
 				.sequence(new BigDecimal("9.0000"))
 				.text("unchanged text")
 				.pageId(85L)
-				.type(FragmentType.MARQUEE)
+				.type(FragmentType.TEXT)
 				.lock(lock)
 				.build();
 		RecordingFragmentRepository repository = new RecordingFragmentRepository(List.of(original));
@@ -130,7 +131,7 @@ class FragmentSequenceNormaliserTest {
 		assertEquals(1, stored.getDay());
 		assertEquals(lock, stored.getLock());
 		assertEquals(85L, stored.getPageId());
-		assertEquals(FragmentType.MARQUEE, stored.getType());
+		assertEquals(FragmentType.TEXT, stored.getType());
 	}
 
 	@Test
@@ -151,7 +152,7 @@ class FragmentSequenceNormaliserTest {
 			int[] order={4,2,1,3};
 			for(int i=0;i<4;i++) {
 				var row=dto(i+1,1830,2,1,Integer.toString(order[i]*multiplier));
-				row.setType(i%2==0?FragmentType.MARQUEE:FragmentType.IMAGE);
+				row.setType(i%2==0?FragmentType.TEXT:FragmentType.IMAGE);
 				row.setImageId(i%2==0?null:91L);rows.add(row);
 			}
 			var repository=new RecordingFragmentRepository(rows);
@@ -169,11 +170,40 @@ class FragmentSequenceNormaliserTest {
 	void marqueeGuardAllowsImageButRejectsIllegalMarqueeImageReference() throws Exception {
 		var fragment=new Fragment(dto(1,1830,2,1,"1"));
 		FragmentLocking.requireMarqueeCompatible(fragment);
-		fragment.setType(FragmentType.MARQUEE);FragmentLocking.requireMarqueeCompatible(fragment);
+		fragment.setType(FragmentType.TEXT);FragmentLocking.requireMarqueeCompatible(fragment);
 		fragment.setPersistedImageId(91L);
 		assertThrows(RpcStatusException.class,()->FragmentLocking.requireMarqueeCompatible(fragment));
 		fragment.setImage(null);fragment.setType(FragmentType.IMAGE);
 		assertDoesNotThrow(()->FragmentLocking.requireMarqueeCompatible(fragment));
+	}
+
+	@Test
+	void annualPreambleRenumbersWithoutTouchingDatedFragmentsOrPostamble() throws Exception {
+		var dated = dto(4, 1832, 1, 1, "3.0000");
+		var preamble1 = dto(1, 1832, 1, 1, "2.0000");
+		var preamble2 = dto(2, 1832, 1, 1, "7.0000");
+		var postamble = dto(3, 1832, 12, 31, "6.0000");
+		preamble1.setDiaryId(4L); preamble2.setDiaryId(4L); postamble.setDiaryId(4L);
+		preamble1.setPlacement(FragmentPlacement.PREAMBLE);
+		preamble2.setPlacement(FragmentPlacement.PREAMBLE);
+		postamble.setPlacement(FragmentPlacement.POSTAMBLE);
+		dated.setPlacement(FragmentPlacement.DATED);
+		var repository = new RecordingFragmentRepository(List.of(dated, preamble1, preamble2, postamble));
+		var updates = FragmentSequenceNormaliser.normaliseAnnual(repository, 4L, 1832, FragmentPlacement.PREAMBLE);
+		assertEquals(List.of(1L, 2L), updates.stream().map(Fragment::getId).toList());
+		assertEquals(new BigDecimal("3.0000"), repository.get(4).getSequence());
+		assertEquals(new BigDecimal("6.0000"), repository.get(3).getSequence());
+		assertEquals(new BigDecimal("1.0000"), repository.get(1).getSequence());
+		assertEquals(new BigDecimal("2.0000"), repository.get(2).getSequence());
+		assertEquals(4L, repository.get(1).getDiaryId());
+		assertEquals(FragmentPlacement.PREAMBLE, repository.get(1).getPlacement());
+	}
+
+	@Test
+	void annualNormalisationRejectsDatedPlacement() {
+		var repository = new RecordingFragmentRepository(List.of());
+		assertThrows(IllegalArgumentException.class, () ->
+			FragmentSequenceNormaliser.normaliseAnnual(repository, 4L, 1832, FragmentPlacement.DATED));
 	}
 
 	private static FragmentDBDTO dto(long id, int year, int month, int day, String sequence) {
@@ -209,6 +239,7 @@ class FragmentSequenceNormaliserTest {
 		public Iterable<FragmentDBDTO> findAllByDate(Integer year, Integer month, Integer day) {
 			requestedDates.add(new DateKey(year, month, day));
 			return fragments.values().stream()
+					.filter(fragment -> fragment.getPlacement() == null || fragment.getPlacement() == FragmentPlacement.DATED)
 					.filter(fragment -> fragment.getYear().equals(year))
 					.filter(fragment -> fragment.getMonth().equals(month))
 					.filter(fragment -> fragment.getDay().equals(day))
@@ -216,6 +247,16 @@ class FragmentSequenceNormaliserTest {
 							.comparing(FragmentDBDTO::getSequence, Comparator.nullsLast(BigDecimal::compareTo))
 							.thenComparingLong(FragmentDBDTO::getId))
 					.toList();
+		}
+
+		@Override
+		public Iterable<FragmentDBDTO> findAllByAnnualPlacement(Long diaryId, Integer year, FragmentPlacement placement) {
+			return fragments.values().stream()
+					.filter(f -> java.util.Objects.equals(f.getDiaryId(), diaryId))
+					.filter(f -> java.util.Objects.equals(f.getYear(), year))
+					.filter(f -> f.getPlacement() == placement)
+					.sorted(Comparator.comparing(FragmentDBDTO::getSequence, Comparator.nullsLast(BigDecimal::compareTo))
+							.thenComparingLong(FragmentDBDTO::getId)).toList();
 		}
 
 		@Override
@@ -243,6 +284,8 @@ class FragmentSequenceNormaliserTest {
 					.sequence(sequence)
 					.text(original.getText())
 					.pageId(original.getPageId())
+					.diaryId(original.getDiaryId())
+					.placement(original.getPlacement())
 					.type(original.getType())
 					.imageId(original.getImageId())
 					.lock(original.getLock())

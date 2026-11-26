@@ -96,6 +96,8 @@ public class UpdateFragment extends RequestHandler {
 		        .sequence(sequence)
 		        .text(text)
 		        .pageId(originalFragment.getPageId())
+                .diaryId(originalFragment.getDiaryId())
+                .placement(originalFragment.getPlacement())
 		        .type(originalFragment.getType())
 		        .imageId(originalFragment.getImageId())
 		        .imageLinkUrl(originalFragment.getImageLinkUrl())
@@ -180,6 +182,18 @@ public class UpdateFragment extends RequestHandler {
 			if (!Objects.equals(pageId, original.getPageId()))
 				throw RpcStatusException.badRequest("Fragment Page cannot be changed");
 		}
+        if (args.containsKey("diaryId")) {
+            Long diaryId = args.get("diaryId") == null ? null : positiveImageOrPageId(args.get("diaryId"));
+            if (!Objects.equals(diaryId, original.getDiaryId()))
+                throw RpcStatusException.badRequest("Fragment Diary cannot be changed");
+        }
+        if (args.containsKey("placement") && !Objects.equals(args.get("placement"),
+                original.getPlacement() == null ? null : original.getPlacement().name()))
+            throw RpcStatusException.badRequest("Fragment placement cannot be changed by updateFragment");
+        if (original.getPlacement() != null && original.getPlacement() != com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED
+                && args.containsKey("year") && !Objects.equals(
+                    args.get("year") == null ? null : Integer.valueOf(args.get("year").toString()), original.getYear()))
+            throw RpcStatusException.badRequest("Annual Fragment year cannot be changed by updateFragment");
 		if (args.containsKey("marqueeId"))
 			throw RpcStatusException.badRequest("Fragment Marquee identity cannot be changed via updateFragment");
 		if (args.containsKey("type") && !Objects.equals(args.get("type"),

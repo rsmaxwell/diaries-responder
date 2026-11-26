@@ -21,12 +21,13 @@ class FragmentRepositoryImplTest {
 	void positionalMappingIncludesPageTypeAndImageBeforeLockColumns() {
 		Object[] row = {
 				12L, 3L, new BigDecimal("4.0000"), 1830, 3, 8, "Text",
-				85L, "IMAGE", 91L, "https://example.invalid/map?a=1&b=2#p", 42L, "alice", "Ali", 123456L, "session"
+				85L, null, "DATED", "IMAGE", 91L, "https://example.invalid/map?a=1&b=2#p", 42L, "alice", "Ali", 123456L, "session"
 		};
 
 		FragmentDBDTO dto = repository.newDTO(row);
 
 		assertEquals(85L, dto.getPageId());
+		assertEquals(com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED, dto.getPlacement());
 		assertEquals(91L, dto.getImageId());
 		Fragment fragment = new Fragment(dto);
 		assertEquals(91L, fragment.getImageId());
@@ -52,7 +53,7 @@ class FragmentRepositoryImplTest {
 	void migrationNullsRemainNullAndRoundTripThroughRepositoryValues() {
 		Object[] row = {
 				13L, 0L, BigDecimal.ONE, 1830, 3, 9, "Candidate",
-				null, null, null, null, null, null, null, null, null
+				null, null, null, null, null, null, null, null, null, null, null
 		};
 
 		FragmentDBDTO dto = repository.newDTO(row);
@@ -62,6 +63,8 @@ class FragmentRepositoryImplTest {
 		assertNull(dto.getImageLinkUrl());
 		assertNull(fragment.getImageId());
 		assertNull(dto.getPageId());
+		assertNull(dto.getDiaryId());
+		assertNull(dto.getPlacement());
 		assertNull(dto.getType());
 		assertNull(fragment.getPageId());
 		assertEquals(repository.getFields().size(), repository.getValues(fragment).size());
