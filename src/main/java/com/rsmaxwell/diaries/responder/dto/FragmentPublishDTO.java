@@ -99,12 +99,12 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 	List<String> getTopics() {
 		List<String> topics = new ArrayList<String>();
 		topics.add(String.format("diaries/fragments/%d", id));
-		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.POSTAMBLE) {
-            if (diaryId == null || year == null) {
-                throw new IllegalStateException("Year-level Fragment requires Diary ID and year");
+		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.EPILOGUE) {
+            if (diaryId != null || year == null || month != null || day != null || pageId != null) {
+                throw new IllegalStateException("Annual Fragment requires year-only ownership");
             }
-            topics.add(String.format("diaries/years/%d/%d/%s/%d",
-                    diaryId, year, placement.name().toLowerCase(java.util.Locale.ROOT), id));
+            topics.add(String.format("diaries/years/%d/%s/%d",
+                    year, placement.name().toLowerCase(java.util.Locale.ROOT), id));
         } else {
             // Legacy DTOs with null placement still use the existing DATED topic until cutover.
             topics.add(String.format("diaries/dates/%s/%s/%s/%s", year, month, day, id));

@@ -34,9 +34,9 @@ public class AddAnnualFragment extends RequestHandler {
         try {
             if (args.containsKey("pageId") || args.containsKey("marqueeId") || args.containsKey("id")
                     || args.containsKey("x") || args.containsKey("y") || args.containsKey("width")
-                    || args.containsKey("height") || args.containsKey("month") || args.containsKey("day"))
+                    || args.containsKey("height") || args.containsKey("month") || args.containsKey("day")
+                    || args.containsKey("diaryId"))
                 throw new IllegalArgumentException("Annual content cannot specify a Page, Marquee, date or existing ID");
-            long diaryId = positiveId(args.get("diaryId"));
             int year = decimal(args.get("year")).intValueExact();
             if (year < 1 || year > 9999) throw new IllegalArgumentException("Invalid year");
             FragmentPlacement placement = FragmentPlacement.valueOf(string(args.get("placement")));
@@ -52,15 +52,10 @@ public class AddAnnualFragment extends RequestHandler {
             if (type == FragmentType.IMAGE && imageId == null)
                 throw new IllegalArgumentException("IMAGE requires a Catalogue Image");
             candidate = Fragment.builder().version(0L).type(type).placement(placement)
-                    .year(year).month(1).day(1).sequence(sequence).text(text)
-                    .persistedDiaryId(diaryId).persistedImageId(imageId).build();
+                    .year(year).sequence(sequence).text(text)
+                    .persistedImageId(imageId).build();
         } catch (RuntimeException invalid) {
             throw RpcStatusException.badRequest("Invalid annual Fragment request: " + invalid.getMessage());
-        }
-        try {
-            candidate.setDiary(context.inflateDiary(candidate.getDiaryId()));
-        } catch (Exception unresolved) {
-            throw RpcStatusException.badRequest("Diary could not be resolved");
         }
         ImageLinkWritePolicy.apply(args, candidate);
         FragmentCreationResult creation;

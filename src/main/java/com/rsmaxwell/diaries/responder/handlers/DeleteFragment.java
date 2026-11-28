@@ -76,9 +76,9 @@ public class DeleteFragment extends RequestHandler {
 			// resulting gap in the same transaction so the database never commits a
 			// date that relies on startup normalisation to become contiguous again.
 			FragmentPlacement placement = fragment.getPlacement();
-			if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.POSTAMBLE) {
+			if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.EPILOGUE) {
 				normalisedFragments = FragmentSequenceNormaliser.normaliseAnnual(
-						fragmentRepository, fragment.getDiaryId(), fragment.getYear(), placement);
+						fragmentRepository, fragment.getYear(), placement);
 			} else {
 				normalisedFragments = FragmentSequenceNormaliser.normaliseDate(
 						fragmentRepository, fragment.getYear(), fragment.getMonth(), fragment.getDay());

@@ -178,24 +178,27 @@ class FragmentSequenceNormaliserTest {
 	}
 
 	@Test
-	void annualPreambleRenumbersWithoutTouchingDatedFragmentsOrPostamble() throws Exception {
+	void annualPreambleRenumbersWithoutTouchingDatedFragmentsOrEpilogue() throws Exception {
 		var dated = dto(4, 1832, 1, 1, "3.0000");
 		var preamble1 = dto(1, 1832, 1, 1, "2.0000");
 		var preamble2 = dto(2, 1832, 1, 1, "7.0000");
-		var postamble = dto(3, 1832, 12, 31, "6.0000");
-		preamble1.setDiaryId(4L); preamble2.setDiaryId(4L); postamble.setDiaryId(4L);
+		var epilogue = dto(3, 1832, 12, 31, "6.0000");
+		preamble1.setDiaryId(null); preamble2.setDiaryId(null); epilogue.setDiaryId(null);
+        preamble1.setMonth(null); preamble1.setDay(null);
+        preamble2.setMonth(null); preamble2.setDay(null);
+        epilogue.setMonth(null); epilogue.setDay(null);
 		preamble1.setPlacement(FragmentPlacement.PREAMBLE);
 		preamble2.setPlacement(FragmentPlacement.PREAMBLE);
-		postamble.setPlacement(FragmentPlacement.POSTAMBLE);
+		epilogue.setPlacement(FragmentPlacement.EPILOGUE);
 		dated.setPlacement(FragmentPlacement.DATED);
-		var repository = new RecordingFragmentRepository(List.of(dated, preamble1, preamble2, postamble));
-		var updates = FragmentSequenceNormaliser.normaliseAnnual(repository, 4L, 1832, FragmentPlacement.PREAMBLE);
+		var repository = new RecordingFragmentRepository(List.of(dated, preamble1, preamble2, epilogue));
+		var updates = FragmentSequenceNormaliser.normaliseAnnual(repository, 1832, FragmentPlacement.PREAMBLE);
 		assertEquals(List.of(1L, 2L), updates.stream().map(Fragment::getId).toList());
 		assertEquals(new BigDecimal("3.0000"), repository.get(4).getSequence());
 		assertEquals(new BigDecimal("6.0000"), repository.get(3).getSequence());
 		assertEquals(new BigDecimal("1.0000"), repository.get(1).getSequence());
 		assertEquals(new BigDecimal("2.0000"), repository.get(2).getSequence());
-		assertEquals(4L, repository.get(1).getDiaryId());
+		assertEquals(null, repository.get(1).getDiaryId());
 		assertEquals(FragmentPlacement.PREAMBLE, repository.get(1).getPlacement());
 	}
 
@@ -203,7 +206,7 @@ class FragmentSequenceNormaliserTest {
 	void annualNormalisationRejectsDatedPlacement() {
 		var repository = new RecordingFragmentRepository(List.of());
 		assertThrows(IllegalArgumentException.class, () ->
-			FragmentSequenceNormaliser.normaliseAnnual(repository, 4L, 1832, FragmentPlacement.DATED));
+			FragmentSequenceNormaliser.normaliseAnnual(repository, 1832, FragmentPlacement.DATED));
 	}
 
 	private static FragmentDBDTO dto(long id, int year, int month, int day, String sequence) {
@@ -250,9 +253,9 @@ class FragmentSequenceNormaliserTest {
 		}
 
 		@Override
-		public Iterable<FragmentDBDTO> findAllByAnnualPlacement(Long diaryId, Integer year, FragmentPlacement placement) {
+		public Iterable<FragmentDBDTO> findAllByAnnualPlacement(Integer year, FragmentPlacement placement) {
 			return fragments.values().stream()
-					.filter(f -> java.util.Objects.equals(f.getDiaryId(), diaryId))
+					.filter(f -> f.getDiaryId() == null)
 					.filter(f -> java.util.Objects.equals(f.getYear(), year))
 					.filter(f -> f.getPlacement() == placement)
 					.sorted(Comparator.comparing(FragmentDBDTO::getSequence, Comparator.nullsLast(BigDecimal::compareTo))

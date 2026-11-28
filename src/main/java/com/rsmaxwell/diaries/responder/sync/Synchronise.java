@@ -327,6 +327,12 @@ public class Synchronise {
 		List<Fragment> updatedFragments = new ArrayList<>();
 
 		for (FragmentDBDTO fragmentDTO : fragmentRepository.findAll()) {
+			// Calendar-year editorial sequences are not DATED chronology; normalise
+			// them in their own year/placement groups during annual CRUD.
+			if (fragmentDTO.getPlacement() != null
+					&& fragmentDTO.getPlacement() != com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED) {
+				continue;
+			}
 			Fragment fragment = context.inflateFragment(fragmentDTO);
 
 			boolean sameDate = Objects.equals(lastYear, fragment.getYear()) && Objects.equals(lastMonth, fragment.getMonth()) && Objects.equals(lastDay, fragment.getDay());

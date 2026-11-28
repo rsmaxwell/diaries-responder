@@ -7,13 +7,13 @@ import org.junit.jupiter.api.Test;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 
 class FragmentAnnualTopicTest {
-    @Test void preambleAndPostambleUseYearSpecificTopic() throws Exception {
-        for (var placement: List.of(FragmentPlacement.PREAMBLE, FragmentPlacement.POSTAMBLE)) {
+    @Test void preambleAndEpilogueUseYearSpecificTopic() throws Exception {
+        for (var placement: List.of(FragmentPlacement.PREAMBLE, FragmentPlacement.EPILOGUE)) {
             var dto = new FragmentPublishDTO();
             dto.setId(17L); dto.setVersion(1L);
-            dto.setYear(1832); dto.setMonth(1); dto.setDay(1);
-            dto.setDiaryId(4L); dto.setPlacement(placement);
-            String annual = "diaries/years/4/1832/"+placement.name().toLowerCase(java.util.Locale.ROOT)+"/17";
+            dto.setYear(1832); dto.setMonth(null); dto.setDay(null);
+            dto.setDiaryId(null); dto.setPlacement(placement);
+            String annual = "diaries/years/1832/"+placement.name().toLowerCase(java.util.Locale.ROOT)+"/17";
             assertEquals(List.of("diaries/fragments/17",annual),dto.getTopics());
             var map = new ConcurrentHashMap<String,String>();
             dto.publish(map);

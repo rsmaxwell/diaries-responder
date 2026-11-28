@@ -185,15 +185,15 @@ public class DiaryContext {
 		});
 	}
 
-	/** Create a Page-less PREAMBLE/POSTAMBLE, normalising only its annual group. */
+	/** Create a Page-less PREAMBLE/EPILOGUE, normalising only its annual group. */
 	public FragmentCreationResult saveAnnualFragmentAndNormalise(Fragment fragment) throws Exception {
 		if (fragment == null || fragment.getId() != null && fragment.getId() != 0
 				|| fragment.getPlacement() == null || fragment.getPlacement() == com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED
-				|| fragment.getDiaryId() == null || fragment.getPageId() != null) {
-			throw new IllegalArgumentException("New annual Fragment requires a Diary, annual placement, and no Page");
+				|| fragment.getDiaryId() != null || fragment.getPageId() != null) {
+			throw new IllegalArgumentException("New annual Fragment requires a calendar year, annual placement, and no Diary or Page");
 		}
 		com.rsmaxwell.diaries.responder.model.FragmentOwnership.requireValid(
-				fragment.getPlacement(), fragment.getPageId(), fragment.getDiaryId(), fragment.getYear(), null);
+				fragment.getPlacement(), fragment.getPageId(), fragment.getDiaryId(), fragment.getYear(), fragment.getMonth(), fragment.getDay(), null);
 		if (fragment.getType() != FragmentType.TEXT && fragment.getType() != FragmentType.IMAGE)
 			throw new IllegalArgumentException("Annual Fragment type must be TEXT or IMAGE");
 		Fragment candidate = copyFragment(fragment);
@@ -203,7 +203,7 @@ public class DiaryContext {
 			new ResolvedFragmentState(candidate, null).validateForWrite();
 			fragmentRepository.save(candidate);
 			var normalised = FragmentSequenceNormaliser.normaliseAnnual(fragmentRepository,
-					candidate.getDiaryId(), candidate.getYear(), candidate.getPlacement());
+					candidate.getYear(), candidate.getPlacement());
 			return new FragmentCreationResult(new ResolvedFragmentState(candidate, null), normalised);
 		});
 		ResolvedFragmentState committed = resolveFragmentState(inflateFragment(persisted.getFragment().getId()));

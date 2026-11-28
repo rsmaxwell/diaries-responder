@@ -68,8 +68,8 @@ public class UpdateFragment extends RequestHandler {
 			Long version = Utilities.getLong(args, "version");
 			BigDecimal sequence = SequenceNumber.normalise(Utilities.getBigDecimal(args, "sequence"));
 			Integer year = Utilities.getInteger(args, "year");
-			Integer month = Utilities.getInteger(args, "month");
-			Integer day = Utilities.getInteger(args, "day");
+			Integer month = args.get("month") == null ? null : Utilities.getInteger(args, "month");
+			Integer day = args.get("day") == null ? null : Utilities.getInteger(args, "day");
 			String text = Utilities.getString(args, "text");
 
 			// Serialize the version/owner check with other writes to this Fragment.
@@ -107,6 +107,14 @@ public class UpdateFragment extends RequestHandler {
 
 			// (4) check and bump the version
 			incomingFragment = new Fragment(originalFragment.getPage(), fragmentDBDTO);
+            try {
+                com.rsmaxwell.diaries.responder.model.FragmentOwnership.requireValid(
+                    incomingFragment.getPlacement(), incomingFragment.getPageId(),
+                    incomingFragment.getDiaryId(), incomingFragment.getYear(),
+                    incomingFragment.getMonth(), incomingFragment.getDay(), null);
+            } catch (IllegalArgumentException invalid) {
+                throw RpcStatusException.badRequest(invalid.getMessage());
+            }
 			incomingFragment.checkAndIncrementVersion(originalFragment);
 			// Preserve the loaded Image reference when imageId was omitted.
 			if (originalFragment.getImage() != null) incomingFragment.setImage(originalFragment.getImage());

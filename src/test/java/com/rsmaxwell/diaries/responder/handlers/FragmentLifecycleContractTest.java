@@ -146,7 +146,7 @@ class FragmentLifecycleContractTest {
         return seed(id, type, marquee, BigDecimal.ONE);
     }
     Fragment seed(long id, FragmentType type, boolean marquee, BigDecimal sequence) throws Exception {
-        Fragment f = Fragment.builder().id(id).version(0L).page(page).type(type).image(type == FragmentType.IMAGE ? shared : null)
+        Fragment f = Fragment.builder().id(id).version(0L).page(page).placement(FragmentPlacement.DATED).type(type).image(type == FragmentType.IMAGE ? shared : null)
                 .year(1830).month(3).day(8).sequence(sequence).text("Entry").build();
         rows.put(id, f);
         if (marquee) marquees.put(id, Marquee.builder().id(id + 100).fragment(f).x(0d).y(0d).width(40d).height(40d).build());

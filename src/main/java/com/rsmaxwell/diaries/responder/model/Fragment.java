@@ -40,7 +40,7 @@ public class Fragment extends Base {
 	@JoinColumn(name = "page_id")
 	private Page page;
 
-	/** Explicit Diary ownership for annual pre/postamble content. */
+	/** For DATED fragments the Diary is obtained from the Page; annual fragments have no Diary owner. */
 	@ManyToOne(optional = true)
 	@JoinColumn(name = "diary_id")
 	private Diary diary;
@@ -79,10 +79,8 @@ public class Fragment extends Base {
 	@NonNull
 	private Integer year;
 
-	@NonNull
 	private Integer month;
 
-	@NonNull
 	private Integer day;
 
 	@NonNull
@@ -201,10 +199,10 @@ public class Fragment extends Base {
 		if (this.year.longValue() != other.year.longValue()) {
 			return true;
 		}
-		if (this.month.longValue() != other.month.longValue()) {
+		if (!java.util.Objects.equals(this.month, other.month)) {
 			return true;
 		}
-		if (this.day.longValue() != other.day.longValue()) {
+		if (!java.util.Objects.equals(this.day, other.day)) {
 			return true;
 		}
 

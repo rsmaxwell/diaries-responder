@@ -48,7 +48,6 @@ public class NormaliseFragments extends RequestHandler {
 		Integer year;
 		Integer month = null;
 		Integer day = null;
-		Long diaryId = null;
 		FragmentPlacement placement;
 		try {
 			year = Utilities.getInteger(args, "year");
@@ -60,8 +59,7 @@ public class NormaliseFragments extends RequestHandler {
 				day = Utilities.getInteger(args, "day");
 				java.time.LocalDate.of(year, month, day);
 			} else {
-				diaryId = Utilities.getLong(args, "diaryId");
-				if (diaryId == null || diaryId <= 0) throw new IllegalArgumentException("Positive diaryId required");
+				if (args.containsKey("diaryId")) throw new IllegalArgumentException("Annual groups are calendar-year owned");
 			}
 		} catch (Exception e) {
 			log.info("NormaliseFragments.handleRequest: args: " + mapper.writeValueAsString(args));
@@ -77,7 +75,7 @@ public class NormaliseFragments extends RequestHandler {
 		try {
 			updates = placement == FragmentPlacement.DATED
 					? FragmentSequenceNormaliser.normaliseDate(fragmentRepository, year, month, day)
-					: FragmentSequenceNormaliser.normaliseAnnual(fragmentRepository, diaryId, year, placement);
+					: FragmentSequenceNormaliser.normaliseAnnual(fragmentRepository, year, placement);
 			tx.commit();
 
 		} catch (Exception ex) {

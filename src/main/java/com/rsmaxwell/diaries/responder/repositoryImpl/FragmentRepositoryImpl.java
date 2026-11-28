@@ -185,12 +185,12 @@ public class FragmentRepositoryImpl extends AbstractCrudRepository<Fragment, Fra
 	}
 
 	@Override
-	public Iterable<FragmentDBDTO> findAllByAnnualPlacement(Long diaryId, Integer year, FragmentPlacement placement) {
-		if (diaryId == null || diaryId <= 0 || year == null
-				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.POSTAMBLE)) {
-			throw new IllegalArgumentException("An annual sequence requires Diary, year and annual placement");
+	public Iterable<FragmentDBDTO> findAllByAnnualPlacement(Integer year, FragmentPlacement placement) {
+		if (year == null
+				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.EPILOGUE)) {
+			throw new IllegalArgumentException("An annual sequence requires year and annual placement");
 		}
-		return find("diary_id = " + diaryId + " and year = " + year
+		return find("diary_id is null and year = " + year
 				+ " and placement = '" + placement.name() + "'");
 	}
 

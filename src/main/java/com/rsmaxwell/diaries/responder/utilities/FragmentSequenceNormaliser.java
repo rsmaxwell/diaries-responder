@@ -71,17 +71,16 @@ public final class FragmentSequenceNormaliser {
 	 */
 	public static List<Fragment> normaliseAnnual(
 			FragmentRepository fragmentRepository,
-			Long diaryId,
 			Integer year,
 			FragmentPlacement placement) throws Exception {
-		if (diaryId == null || diaryId <= 0 || year == null
-				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.POSTAMBLE)) {
-			throw new IllegalArgumentException("Annual normalisation requires Diary, year and PREAMBLE or POSTAMBLE");
+		if (year == null
+				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.EPILOGUE)) {
+			throw new IllegalArgumentException("Annual normalisation requires year and PREAMBLE or EPILOGUE");
 		}
 		List<Fragment> updates = new ArrayList<>();
 		BigDecimal sequence = INITIAL_SEQUENCE;
-		for (FragmentDBDTO dto : fragmentRepository.findAllByAnnualPlacement(diaryId, year, placement)) {
-			if (!Objects.equals(dto.getDiaryId(), diaryId)
+		for (FragmentDBDTO dto : fragmentRepository.findAllByAnnualPlacement(year, placement)) {
+			if (dto.getDiaryId() != null
 					|| !Objects.equals(dto.getYear(), year)
 					|| dto.getPlacement() != placement) {
 				throw new IllegalStateException("Repository returned a Fragment outside the annual sequence");
@@ -113,14 +112,13 @@ public final class FragmentSequenceNormaliser {
 			Fragment incomingFragment) throws Exception {
 
 		FragmentPlacement placement = incomingFragment.getPlacement();
-		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.POSTAMBLE) {
-			if (!Objects.equals(originalFragment.getDiaryId(), incomingFragment.getDiaryId())
-					|| !Objects.equals(originalFragment.getYear(), incomingFragment.getYear())
+		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.EPILOGUE) {
+			if (!Objects.equals(originalFragment.getYear(), incomingFragment.getYear())
 					|| originalFragment.getPlacement() != placement) {
 				throw new IllegalArgumentException("Annual ownership moves require a dedicated operation");
 			}
 			return sequenceChanged(originalFragment, incomingFragment)
-					? normaliseAnnual(fragmentRepository, incomingFragment.getDiaryId(), incomingFragment.getYear(), placement)
+					? normaliseAnnual(fragmentRepository, incomingFragment.getYear(), placement)
 					: List.of();
 		}
 		if (!dateChanged(originalFragment, incomingFragment)) {

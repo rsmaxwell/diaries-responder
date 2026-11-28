@@ -1,23 +1,25 @@
 package com.rsmaxwell.diaries.responder.model;
 
-/** Pure structural validation, also usable before persistence. */
+/** Structural ownership contract for the calendar-year migration. */
 public final class FragmentOwnership {
     private FragmentOwnership() { }
 
     public static void requireValid(FragmentPlacement placement, Long pageId, Long diaryId,
-                                    Integer year, Long marqueeId) {
-        if (placement == null || diaryId == null || diaryId <= 0 || year == null) {
-            throw new IllegalArgumentException("Fragment requires placement, Diary and year");
+                                    Integer year, Integer month, Integer day, Long marqueeId) {
+        if (placement == null || year == null || year < 1 || year > 9999) {
+            throw new IllegalArgumentException("Fragment requires placement and valid year");
         }
         switch (placement) {
             case DATED -> {
-                if (pageId == null || pageId <= 0) {
-                    throw new IllegalArgumentException("DATED Fragment must have a Page");
+                if (pageId == null || pageId <= 0 || diaryId == null || diaryId <= 0
+                        || month == null || day == null) {
+                    throw new IllegalArgumentException("DATED Fragment requires Page, Diary and date");
                 }
+                java.time.LocalDate.of(year, month, day);
             }
-            case PREAMBLE, POSTAMBLE -> {
-                if (pageId != null || marqueeId != null) {
-                    throw new IllegalArgumentException("Year-level Fragment must not have a Page or Marquee");
+            case PREAMBLE, EPILOGUE -> {
+                if (pageId != null || diaryId != null || marqueeId != null || month != null || day != null) {
+                    throw new IllegalArgumentException("Annual Fragment must be owned solely by calendar year");
                 }
             }
         }

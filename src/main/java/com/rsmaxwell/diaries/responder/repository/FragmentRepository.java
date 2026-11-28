@@ -12,11 +12,11 @@ public interface FragmentRepository extends CrudRepository<Fragment, FragmentDBD
 	/** Whether any Fragment currently references this Image (null has no references). */
 	boolean existsByImageId(Long imageId);
 
-	/** DATED chronology only; annual PREAMBLE/POSTAMBLE must not be renumbered. */
+	/** DATED chronology only; annual PREAMBLE/EPILOGUE must not be renumbered. */
 	Iterable<FragmentDBDTO> findAllByDate(Integer year, Integer month, Integer day);
 
 	/** One Diary/year/placement sequence, independent of dated entries. */
-	Iterable<FragmentDBDTO> findAllByAnnualPlacement(Long diaryId, Integer year, FragmentPlacement placement);
+	Iterable<FragmentDBDTO> findAllByAnnualPlacement(Integer year, FragmentPlacement placement);
 
 	/**
 	 * Update only a fragment's sequence and version.
