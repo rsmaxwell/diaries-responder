@@ -2,13 +2,13 @@
 
 `diaries-responder` is the Java responder/server for the Diaries application.
 
-It listens for MQTT RPC requests from `diaries-client`, validates and executes those requests, stores durable state in PostgreSQL, publishes retained MQTT topic-tree updates, and serves static diary/image files.
+It listens for MQTT RPC requests from `diaries-editor`, validates and executes those requests, stores durable state in PostgreSQL, publishes retained MQTT topic-tree updates, and serves static diary/image files.
 
 This project is one part of the wider Diaries system:
 
 ```text id="d49vvh"
 diaries/
-  diaries-client/       Angular browser client
+  diaries-editor/       Angular browser client
   diaries-responder/    Java MQTT responder/server
 ```
 
@@ -515,9 +515,9 @@ Typical responsibilities:
 | `sync`           | database/topic-tree synchronisation                      |
 | `utilities`      | shared server-side helper code                           |
 
-## Relationship to diaries-client
+## Relationship to diaries-editor
 
-`diaries-responder` should remain consistent with `diaries-client`.
+`diaries-responder` should remain consistent with `diaries-editor`.
 
 Both sides must agree on:
 
@@ -541,7 +541,7 @@ See also:
 ```text id="bw8bqz"
 ../README.md
 ../ARCHITECTURE.md
-../diaries-client/README.md
+../diaries-editor/README.md
 ```
 
 

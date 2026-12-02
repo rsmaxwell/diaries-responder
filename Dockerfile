@@ -5,7 +5,7 @@ COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
 COPY diaries-responder ./diaries-responder
 
-RUN mkdir -p diaries-web \
+RUN mkdir -p diaries-reader \
     && chmod +x gradlew \
     && ./gradlew :diaries-responder:shadowJar --no-daemon
 
