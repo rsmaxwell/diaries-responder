@@ -43,7 +43,7 @@ public class Marquee extends Base {
 	public Marquee(Fragment fragment, MarqueeDBDTO dto) {
 		this.id = dto.getId();
 		if (fragment == null || fragment.getPage() == null)
-			throw new IllegalArgumentException("Marquee page must equal its Fragment page");
+			throw new IllegalArgumentException("Marquee requires a Fragment with a resolved Page");
 		this.fragment = fragment;
 		this.x = dto.getX();
 		this.y = dto.getY();

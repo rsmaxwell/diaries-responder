@@ -1,6 +1,8 @@
 package com.rsmaxwell.diaries.responder.utilities;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,14 +16,22 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rsmaxwell.diaries.responder.dto.DiaryDTO;
 import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.dto.ImageDBDTO;
 import com.rsmaxwell.diaries.responder.dto.ImagePublishDTO;
+import com.rsmaxwell.diaries.responder.dto.MarqueeDBDTO;
+import com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO;
+import com.rsmaxwell.diaries.responder.dto.PageDTO;
+import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.repository.DiaryRepository;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
-import com.rsmaxwell.diaries.responder.repository.MarqueeRepository;
 import com.rsmaxwell.diaries.responder.repository.ImageRepository;
+import com.rsmaxwell.diaries.responder.repository.MarqueeRepository;
+import com.rsmaxwell.diaries.responder.repository.PageRepository;
 
 class DiaryContextTest {
 
@@ -153,6 +163,107 @@ class DiaryContextTest {
 		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
 		fragment.setType(null);
 		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
+	}
+
+
+	private static Fragment datedFragment(FragmentType type) {
+		return new Fragment(FragmentDBDTO.builder().id(33L).version(7L)
+				.pageId(85L).diaryId(12L).placement(FragmentPlacement.DATED)
+				.type(type).year(1830).month(3).day(8)
+				.sequence(new BigDecimal("2.0000")).text("Normalised").build());
+	}
+
+	private static DiaryContext contextWithMarquee() {
+		DiaryContext context = new DiaryContext();
+		context.setMarqueeRepository(proxy(MarqueeRepository.class, Map.of("findByFragment",
+				Optional.of(MarqueeDBDTO.builder().id(9L).version(3L).fragmentId(33L)
+						.x(1d).y(2d).width(40d).height(50d).build()))));
+		return context;
+	}
+
+	@Test
+	void dtoDerivedTextFragmentResolvesPageForMarquee() throws Exception {
+		assertResolvesPage(FragmentType.TEXT);
+	}
+
+	@Test
+	void dtoDerivedImageFragmentResolvesPageForMarquee() throws Exception {
+		assertResolvesPage(FragmentType.IMAGE);
+	}
+
+	private void assertResolvesPage(FragmentType type) throws Exception {
+		Fragment fragment = datedFragment(type);
+		assertNull(fragment.getPage());
+		DiaryContext context = contextWithMarquee();
+		context.setPageRepository(proxy(PageRepository.class, Map.of("findById",
+				Optional.of(PageDTO.builder().id(85L).diaryId(12L).name("page")
+						.sequence(BigDecimal.ONE).extension("jpg").width(100).height(100).build()))));
+		context.setDiaryRepository(proxy(DiaryRepository.class, Map.of("findById",
+				Optional.of(DiaryDTO.builder().id(12L).name("diary").sequence(BigDecimal.ONE).build()))));
+		var state = context.resolveFragmentState(fragment);
+		assertSame(fragment, state.getFragment());
+		assertSame(fragment, state.getMarquee().getFragment());
+		assertSame(fragment.getPage(), state.getMarquee().getPage());
+		assertEquals(85L, fragment.getPage().getId());
+		assertEquals(12L, fragment.getPage().getDiary().getId());
+		assertEquals(12L, fragment.getDiaryId());
+		assertEquals(7L, fragment.getVersion());
+		assertEquals(new BigDecimal("2.0000"), fragment.getSequence());
+		assertEquals(FragmentPlacement.DATED, fragment.getPlacement());
+		assertEquals(type, fragment.getType());
+		assertEquals("Normalised", fragment.getText());
+		var published = new MarqueePublishDTO(state.getMarquee());
+		assertEquals(85L, published.getPageId());
+		assertEquals(33L, published.getFragmentId());
+		assertEquals(9L, published.getId());
+		assertEquals(3L, published.getVersion());
+		state.validateForWrite();
+	}
+
+	@Test
+	void resolvedPageIsPreservedWithoutRepositoryLookup() throws Exception {
+		Fragment fragment = datedFragment(FragmentType.TEXT);
+		Page page = new Page();
+		page.setId(85L);
+		fragment.setPage(page);
+		var state = contextWithMarquee().resolveFragmentState(fragment);
+		assertSame(page, fragment.getPage());
+		assertSame(page, state.getMarquee().getPage());
+	}
+
+	@Test
+	void annualFragmentsWithoutMarqueeRemainPageless() throws Exception {
+		DiaryContext context = new DiaryContext();
+		context.setMarqueeRepository(proxy(MarqueeRepository.class,
+				Map.of("findByFragment", Optional.empty())));
+		for (var placement : List.of(FragmentPlacement.PREAMBLE, FragmentPlacement.EPILOGUE)) {
+			Fragment fragment = new Fragment(FragmentDBDTO.builder().id(33L).version(7L)
+					.placement(placement).type(FragmentType.TEXT).year(1830)
+					.sequence(BigDecimal.ONE).text("Annual").build());
+			var state = context.resolveFragmentState(fragment);
+			assertNull(state.getMarquee());
+			assertNull(fragment.getPage());
+			assertNull(fragment.getPageId());
+			assertNull(fragment.getDiaryId());
+			assertEquals(placement, fragment.getPlacement());
+		}
+	}
+
+	@Test
+	void marqueeWithoutPageIdentifierIsRejected() {
+		Fragment fragment = datedFragment(FragmentType.TEXT);
+		fragment.setPersistedPageId(null);
+		assertThrows(IllegalArgumentException.class,
+				() -> contextWithMarquee().resolveFragmentState(fragment));
+	}
+
+	@Test
+	void marqueeWithMissingReferencedPageReportsLookupFailure() {
+		DiaryContext context = contextWithMarquee();
+		context.setPageRepository(proxy(PageRepository.class, Map.of("findById", Optional.empty())));
+		Exception failure = assertThrows(Exception.class,
+				() -> context.resolveFragmentState(datedFragment(FragmentType.TEXT)));
+		assertEquals("Page not found: id: 85", failure.getMessage());
 	}
 
 	@SuppressWarnings("unchecked")

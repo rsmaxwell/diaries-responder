@@ -240,6 +240,10 @@ public class DiaryContext {
 	public ResolvedFragmentState resolveFragmentState(Fragment fragment) throws Exception {
 		resolveImageForRead(fragment);
 		Optional<MarqueeDBDTO> dto = marqueeRepository.findByFragment(fragment);
+		// Sequence normalisation constructs Fragments from DTOs without inflating their Pages.
+		if (dto.isPresent() && fragment.getPage() == null && fragment.getPageId() != null) {
+			fragment.setPage(inflatePage(fragment.getPageId()));
+		}
 		Marquee marquee = dto.isEmpty() ? null
 				: new Marquee(fragment, dto.get());
 		return new ResolvedFragmentState(fragment, marquee);
