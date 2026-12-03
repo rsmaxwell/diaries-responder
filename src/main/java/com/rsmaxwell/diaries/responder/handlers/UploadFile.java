@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import org.eclipse.paho.mqttv5.common.packet.UserProperty;
 import com.rsmaxwell.diaries.responder.model.Role;
+import com.rsmaxwell.diaries.responder.dto.Publisher;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ImageCatalogueService;
@@ -103,12 +104,7 @@ public class UploadFile extends RequestHandler {
         return image -> {
             var publisher = context.getPublisherClient();
             if (publisher == null) throw new IOException("Image publisher unavailable");
-            var delivery = publisher.publish("diaries/images/" + image.getId(), image.toJsonAsBytes(), 1, true);
-            delivery.waitForCompletion(10_000);
-            var reasons = delivery.getReasonCodes();
-            if (reasons != null) for (int reason : reasons) {
-                if (reason >= 128) throw new IOException("Image publication rejected by broker");
-            }
+            Publisher.publishAndAwait(publisher, "diaries/images/" + image.getId(), image.toJsonAsBytes());
         };
     }
 

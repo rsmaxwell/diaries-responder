@@ -83,6 +83,9 @@ public class Synchronise {
         try {
             MqttConnectionOptions publisherOptions=connectionOptions(user);
             publisher.connect(publisherOptions).waitForCompletion(10000);
+            // An old count is not authoritative while reconciliation is in progress.
+            context.setRetainedManifest(null);
+            publishManifest(publisher, new byte[0]);
 
             ConcurrentHashMap<String,String> topicTreeMap=new ConcurrentHashMap<>();
             SynchroniseCallback sync=new SynchroniseCallback(topicTreeMap);
@@ -120,9 +123,30 @@ public class Synchronise {
             }
             sync.awaitDrained(publisher);
             validateMapKeys(topicTreeMap,databaseMap);
+            if (!topicTreeMap.keySet().equals(databaseMap.keySet())) {
+                throw new IllegalStateException("Cannot publish manifest: retained tree keys do not match database");
+            }
+            RetainedManifest manifest = new RetainedManifest(topicTreeMap.keySet());
+            publishManifest(publisher, manifest.payload());
+            context.setRetainedManifest(manifest);
+            log.info("Published retained manifest: {}", manifest.counts());
         } finally {
             closeSnapshotClient(subscriber);
             closeSyncClient(publisher);
+        }
+    }
+
+    // MQTT v5 can acknowledge a rejected publish: check the reason codes as well.
+    static void publishManifest(MqttAsyncClient publisher, byte[] payload) throws Exception {
+        var delivery = publisher.publish(RetainedManifest.TOPIC, payload, 1, true);
+        delivery.waitForCompletion(10_000);
+        var reasons = delivery.getReasonCodes();
+        if (reasons != null) {
+            for (int reason : reasons) {
+                if (reason >= 128) {
+                    throw new IllegalStateException("Manifest publication rejected by broker: " + reason);
+                }
+            }
         }
     }
 

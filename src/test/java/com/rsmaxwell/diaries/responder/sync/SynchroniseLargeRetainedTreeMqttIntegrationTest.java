@@ -77,6 +77,29 @@ class SynchroniseLargeRetainedTreeMqttIntegrationTest {
         synchronise.perform(config,context,url,user);
 
         assertEquals(database,retainedSnapshot(url,database.size()));
+        assertEquals(Map.of("diaries", TOPICS_PER_BRANCH, "pages", TOPICS_PER_BRANCH,
+                "fragments", TOPICS_PER_BRANCH, "marquees", TOPICS_PER_BRANCH,
+                "images", TOPICS_PER_BRANCH), context.getRetainedManifest().counts());
+        assertEquals(new String(context.getRetainedManifest().payload(), StandardCharsets.UTF_8),
+                retainedManifest(url));
+    }
+
+    private static String retainedManifest(String url) throws Exception {
+        CountDownLatch received = new CountDownLatch(1);
+        AtomicReference<String> payload = new AtomicReference<>();
+        try (FixtureClient client = connect(url, true)) {
+            client.setCallback(new Adapter() {
+                @Override public void messageArrived(String topic, MqttMessage message) {
+                    if (RetainedManifest.TOPIC.equals(topic) && message.isRetained()) {
+                        payload.set(new String(message.getPayload(), StandardCharsets.UTF_8));
+                        received.countDown();
+                    }
+                }
+            });
+            client.subscribe(new MqttSubscription(RetainedManifest.TOPIC, 1)).waitForCompletion(10_000);
+            assertTrue(received.await(10, TimeUnit.SECONDS), "No retained manifest after startup");
+            return payload.get();
+        }
     }
 
     private static Map<String,String> largeDatabaseSnapshot() {

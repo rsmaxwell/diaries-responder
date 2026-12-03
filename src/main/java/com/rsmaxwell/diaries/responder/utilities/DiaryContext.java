@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
 
 import com.rsmaxwell.diaries.responder.config.Config;
+import com.rsmaxwell.diaries.responder.sync.RetainedManifest;
 import com.rsmaxwell.diaries.responder.config.DiariesConfig;
 import com.rsmaxwell.diaries.responder.dto.DiaryDTO;
 import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
@@ -53,6 +54,7 @@ public class DiaryContext {
 	private DiariesConfig diaries;
 	private MqttAsyncClient publisherClient;
 	private Config config;
+	private RetainedManifest retainedManifest;
 
 	public Map<String, String> loadFromDatabase() throws Exception {
 		ConcurrentHashMap<String, String> map = new ConcurrentHashMap<>();

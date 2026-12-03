@@ -68,6 +68,7 @@ import com.rsmaxwell.diaries.responder.repositoryImpl.MarqueeRepositoryImpl;
 import com.rsmaxwell.diaries.responder.repositoryImpl.PageRepositoryImpl;
 import com.rsmaxwell.diaries.responder.repositoryImpl.PersonRepositoryImpl;
 import com.rsmaxwell.diaries.responder.sync.Synchronise;
+import com.rsmaxwell.diaries.responder.sync.ManifestPublisherClient;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
@@ -321,7 +322,8 @@ public class Responder {
 	private void respond(DiaryContext context, String server, User user) throws Exception {
 
 		MqttClientPersistence pubPersistence = new MemoryPersistence();
-		MqttAsyncClient publisherClient = new MqttAsyncClient(server, clientID_publisher, pubPersistence);
+		MqttAsyncClient publisherClient = new ManifestPublisherClient(server, clientID_publisher, pubPersistence,
+				context.getRetainedManifest());
 
 		MqttClientPersistence subPersistence = new MemoryPersistence();
 		MqttAsyncClient listenerClient = new MqttAsyncClient(server, clientID_listener, subPersistence);

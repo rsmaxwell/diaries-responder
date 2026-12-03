@@ -3,6 +3,7 @@ package com.rsmaxwell.diaries.responder;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.repositoryImpl.FragmentRepositoryImpl;
@@ -673,7 +674,7 @@ class ImageWiringIntegrationTest {
             Image shared = context.saveImage(candidate("shared.png"));
             java.nio.file.Files.writeString(files.resolve("shared.png"), "original");
             retained.put(shared.getId(), new ImagePublishDTO(shared).toJson());
-            var fragment = Fragment.builder().page(page).type(FragmentType.IMAGE).image(shared)
+            var fragment = Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(shared)
                     .year(2092).month(3).day(9).sequence(BigDecimal.ONE).text("Reference test").build();
             ids.add(context.saveImageFragment(fragment).getFragment().getId());
             ids.add(context.saveImageFragment(fragment).getFragment().getId());
@@ -729,7 +730,7 @@ class ImageWiringIntegrationTest {
             var attaching = pool.submit(() -> {
                 try (var attachingEm = factory.createEntityManager()) {
                     var attachingContext = Responder.createContext(config, factory, attachingEm);
-                    var pending = Fragment.builder().page(page).type(FragmentType.IMAGE).image(deleteFirst)
+                    var pending = Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(deleteFirst)
                             .year(2092).month(3).day(9).sequence(BigDecimal.ONE).text("Must fail").build();
                     return assertThrows(IllegalArgumentException.class, () -> attachingContext.saveImageFragment(pending));
                 }
@@ -832,7 +833,7 @@ class ImageWiringIntegrationTest {
             int[] sequence={40,20,10,30};
             for(int i=0;i<4;i++) {
                 boolean isImage=i%2==1;
-                var fragment=Fragment.builder().page(page).type(isImage?FragmentType.IMAGE:FragmentType.TEXT)
+                var fragment=Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(isImage?FragmentType.IMAGE:FragmentType.TEXT)
                         .image(isImage?image:null).year(2091).month(3).day(8).sequence(BigDecimal.valueOf(sequence[i])).text("Mixed").build();
                 if(isImage)ids.add(context.saveImageFragment(fragment).getFragment().getId());
                 else {
@@ -859,17 +860,115 @@ class ImageWiringIntegrationTest {
                 var payload=mapper.readTree(retained.get("diaries/fragments/"+ids.get(i)));
                 if(i%2==1){assertEquals(image.getId().longValue(),payload.get("imageId").longValue());assertTrue(payload.get("marqueeId").isNull());}
             }
-            var geometry=new HashMap<String,Object>(Map.of("pageId",page.getId(),"fragmentId",ids.get(1),"x",0d,"y",0d,"width",40d,"height",40d));
-            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,()->new com.rsmaxwell.diaries.responder.handlers.AddMarquee().handleRequest(context,geometry,auth));
-            // Attach an IMAGE Marquee directly to exercise lock and version rejection.
-            var invalid=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(context.inflateFragment(ids.get(1))).x(0d).y(0d).width(40d).height(40d).build();
-            em.getTransaction().begin();Long invalidId=context.getMarqueeRepository().save(invalid);em.getTransaction().commit();marqueeIds.add(invalidId);
-            geometry.put("id",invalidId);geometry.put("version",0L);
-            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,()->new com.rsmaxwell.diaries.responder.handlers.UpdateMarquee().handleRequest(context,geometry,auth));
-            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,()->new com.rsmaxwell.diaries.responder.handlers.DeleteFragment().handleRequest(context,Map.of("id",ids.get(1)),auth));
-            new com.rsmaxwell.diaries.responder.handlers.LockFragment().handleRequest(context,Map.of("id",ids.get(1)),auth);
-            new com.rsmaxwell.diaries.responder.handlers.DeleteMarquee().handleRequest(context,Map.of("id",invalidId),auth);
-            var repaired=context.getFragmentRepository().findById(ids.get(1)).orElseThrow();assertEquals(FragmentType.IMAGE,repaired.getType());assertEquals(image.getId(),repaired.getImageId());
+            // 0051: IMAGE Fragments may own source-page Marquees.
+            // First exercise independent Marquee deletion.
+            Long firstImageFragmentId = ids.get(1);
+            var geometry = new HashMap<String,Object>(Map.of(
+                    "pageId", page.getId(), "fragmentId", firstImageFragmentId,
+                    "x", 0d, "y", 0d, "width", 40d, "height", 40d));
+            geometry.put("fragmentVersion",
+                    context.inflateFragment(firstImageFragmentId).getVersion());
+
+            var addMarquee = new com.rsmaxwell.diaries.responder.handlers.AddMarquee();
+            var updateMarquee = new com.rsmaxwell.diaries.responder.handlers.UpdateMarquee();
+            var deleteMarquee = new com.rsmaxwell.diaries.responder.handlers.DeleteMarquee();
+            var lockFragment = new com.rsmaxwell.diaries.responder.handlers.LockFragment();
+
+            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
+                    () -> addMarquee.handleRequest(context, geometry, auth));
+
+            assertTrue(context.getMarqueeRepository()
+                    .findByFragment(context.inflateFragment(firstImageFragmentId)).isEmpty());
+
+            lockFragment.handleRequest(context, Map.of("id", firstImageFragmentId), auth);
+            geometry.put("fragmentVersion",
+                    context.inflateFragment(firstImageFragmentId).getVersion());
+            addMarquee.handleRequest(context, geometry, auth);
+
+            var attached = context.resolveFragmentState(
+                    context.inflateFragment(firstImageFragmentId)).getMarquee();
+
+            assertNotNull(attached);
+            Long attachedId = attached.getId();
+            Long attachedVersion = attached.getVersion();
+            marqueeIds.add(attachedId);
+
+            String attachedTopic = "diaries/marquees/" + attachedId;
+            String attachedAlias = "diaries/diaries/" + page.getDiary().getId()
+                    + "/" + page.getId() + "/" + attachedId;
+
+            assertTrue(retained.containsKey(attachedTopic));
+            assertEquals(retained.get(attachedTopic), retained.get(attachedAlias));
+            assertEquals(firstImageFragmentId.longValue(),
+                    mapper.readTree(retained.get(attachedTopic)).get("fragmentId").longValue());
+
+            geometry.put("id", attachedId);
+            geometry.put("version", attachedVersion);
+
+            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
+                    () -> updateMarquee.handleRequest(context, geometry, auth));
+
+            var deleteArgs = Map.<String,Object>of(
+                    "id", attachedId, "version", attachedVersion);
+
+            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
+                    () -> deleteMarquee.handleRequest(context, deleteArgs, auth));
+
+            lockFragment.handleRequest(context, Map.of("id", firstImageFragmentId), auth);
+
+            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
+                    () -> deleteMarquee.handleRequest(context,
+                            Map.of("id", attachedId), auth));
+
+            assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
+                    () -> deleteMarquee.handleRequest(context,
+                            Map.of("id", attachedId, "version", attachedVersion + 1), auth));
+
+            assertTrue(context.getMarqueeRepository().existsById(attachedId));
+            assertTrue(retained.containsKey(attachedTopic));
+
+            deleteMarquee.handleRequest(context, deleteArgs, auth);
+
+            assertFalse(context.getMarqueeRepository().existsById(attachedId));
+            assertFalse(retained.containsKey(attachedTopic));
+            assertFalse(retained.containsKey(attachedAlias));
+
+            var repaired = context.getFragmentRepository()
+                    .findById(firstImageFragmentId).orElseThrow();
+
+            assertEquals(FragmentType.IMAGE, repaired.getType());
+            assertEquals(image.getId(), repaired.getImageId());
+            assertNull(repaired.getLock());
+
+            String fragmentTopic = "diaries/fragments/" + firstImageFragmentId;
+            var repairedPayload = mapper.readTree(retained.get(fragmentTopic));
+            assertTrue(repairedPayload.get("marqueeId").isNull());
+            assertEquals(image.getId().longValue(), repairedPayload.get("imageId").longValue());
+
+            // Attach a Marquee to the second IMAGE Fragment.
+            // The subsequent DeleteFragment loop must remove both objects,
+            // while preserving the reusable Image and its file.
+            Long secondImageFragmentId = ids.get(3);
+            lockFragment.handleRequest(context, Map.of("id", secondImageFragmentId), auth);
+
+            var secondGeometry = new HashMap<String,Object>(Map.of(
+                    "pageId", page.getId(), "fragmentId", secondImageFragmentId,
+                    "x", 0d, "y", 0d, "width", 40d, "height", 40d));
+            secondGeometry.put("fragmentVersion",
+                    context.inflateFragment(secondImageFragmentId).getVersion());
+
+            addMarquee.handleRequest(context, secondGeometry, auth);
+
+            var secondMarquee = context.resolveFragmentState(
+                    context.inflateFragment(secondImageFragmentId)).getMarquee();
+
+            assertNotNull(secondMarquee);
+            marqueeIds.add(secondMarquee.getId());
+
+            assertTrue(retained.containsKey("diaries/marquees/" + secondMarquee.getId()));
+            assertTrue(retained.containsKey("diaries/diaries/" + page.getDiary().getId()
+                    + "/" + page.getId() + "/" + secondMarquee.getId()));
+
             for(Long id:ids) {
                 new com.rsmaxwell.diaries.responder.handlers.DeleteFragment().handleRequest(context,Map.of("id",id),auth);
                 assertFalse(context.getFragmentRepository().existsById(id));
@@ -923,7 +1022,7 @@ class ImageWiringIntegrationTest {
         Long marqueeId=null;
         var repository=context.getFragmentRepository();
         try {
-            var candidate=Fragment.builder().page(page).type(FragmentType.IMAGE).image(images[0]).year(2090).month(3).day(8)
+            var candidate=Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(images[0]).year(2090).month(3).day(8)
                     .sequence(new BigDecimal("1.0000")).text("Before").build();
             Long id=context.saveImageFragment(candidate).getFragment().getId();created.add(id);
             candidate.setImage(null);candidate.setSequence(new BigDecimal("2.0000"));
@@ -1070,7 +1169,7 @@ class ImageWiringIntegrationTest {
 		var created = new java.util.ArrayList<Fragment>();
 		try {
 			for (Image reference : new Image[] {image, null}) {
-				var fragment = Fragment.builder().version(0L).page(page).type(FragmentType.IMAGE).image(reference)
+				var fragment = Fragment.builder().placement(FragmentPlacement.DATED).version(0L).page(page).type(FragmentType.IMAGE).image(reference)
 						.year(1830).month(3).day(8).sequence(new BigDecimal("1.0000")).text("Replay contract").build();
 				created.add(context.saveImageFragment(fragment).getFragment());
 			}
@@ -1112,7 +1211,7 @@ class ImageWiringIntegrationTest {
 		var created = new java.util.ArrayList<Long>();
 		Long marqueeId = null;
 		try {
-			Fragment candidate = Fragment.builder().version(0L).page(page).type(FragmentType.IMAGE)
+			Fragment candidate = Fragment.builder().placement(FragmentPlacement.DATED).version(0L).page(page).type(FragmentType.IMAGE)
 					.year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Step 4").image(image).build();
 			var first = context.saveImageFragment(candidate);
 			created.add(first.getFragment().getId());
