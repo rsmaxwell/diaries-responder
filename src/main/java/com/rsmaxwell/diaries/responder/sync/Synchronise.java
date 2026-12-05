@@ -16,9 +16,7 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
-import org.eclipse.paho.mqttv5.client.MqttClientPersistence;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
-import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.MqttSubscription;
 import org.slf4j.Logger;
@@ -78,9 +76,14 @@ public class Synchronise {
 
     public void perform(Config config, DiaryContext context, String server, User user) throws Exception {
         String suffix=java.util.UUID.randomUUID().toString();
-        MqttAsyncClient publisher=new MqttAsyncClient(server,clientID_sync_pub+"-"+suffix,new MemoryPersistence());
-        MqttAsyncClient subscriber=new MqttAsyncClient(server,clientID_sync_sub+"-"+suffix,new MemoryPersistence());
-        try {
+        // Both clients are disposable and independently owned. Close the snapshot
+        // subscriber first, and always attempt publisher cleanup even if that fails.
+        try (var publisherResource = TemporaryMqttClient.open(server, clientID_sync_pub + "-" + suffix,
+                    TemporaryMqttClient.DisconnectPolicy.GRACEFUL);
+             var subscriberResource = TemporaryMqttClient.open(server, clientID_sync_sub + "-" + suffix,
+                    TemporaryMqttClient.DisconnectPolicy.FORCED)) {
+            MqttAsyncClient publisher = publisherResource.client();
+            MqttAsyncClient subscriber = subscriberResource.client();
             MqttConnectionOptions publisherOptions=connectionOptions(user);
             publisher.connect(publisherOptions).waitForCompletion(10000);
             // An old count is not authoritative while reconciliation is in progress.
@@ -130,9 +133,6 @@ public class Synchronise {
             publishManifest(publisher, manifest.payload());
             context.setRetainedManifest(manifest);
             log.info("Published retained manifest: {}", manifest.counts());
-        } finally {
-            closeSnapshotClient(subscriber);
-            closeSyncClient(publisher);
         }
     }
 
@@ -158,39 +158,6 @@ public class Synchronise {
         // A broken snapshot must fail rather than silently reconnect with incomplete state.
         options.setAutomaticReconnect(false);
         return options;
-    }
-
-    /**
-     * The snapshot client is disposable (unique client id, Clean Start) and receive-only.
-     * Once the barrier has been observed, the retained replay has drained and no snapshot
-     * work remains. Use a forced disconnect so cleanup cannot become another readiness
-     * dependency if the MQTT library is still unwinding a large inbound replay.
-     */
-    private static void closeSnapshotClient(MqttAsyncClient client) {
-        try {
-            if(client.isConnected())client.disconnectForcibly(0,1000,false);
-        } catch(Exception failure) {
-            log.warn("Could not forcibly disconnect synchronization snapshot client",failure);
-        } finally {
-            try {client.close();}
-            catch(Exception failure){log.warn("Could not close synchronization snapshot client",failure);}
-        }
-    }
-
-    private static void closeSyncClient(MqttAsyncClient client) {
-        try {
-            if(client.isConnected())client.disconnect().waitForCompletion(5000);
-        } catch(Exception failure) {
-            log.warn("Could not disconnect synchronization client cleanly; forcing close",failure);
-            try {
-                if(client.isConnected())client.disconnectForcibly(0,1000,false);
-            } catch(Exception forcedFailure) {
-                log.warn("Could not forcibly disconnect synchronization client",forcedFailure);
-            }
-        } finally {
-            try {client.close();}
-            catch(Exception failure){log.warn("Could not close synchronization client",failure);}
-        }
     }
 
 	private void normaliseDiarySequence(MqttAsyncClient client, DiaryContext context) throws Exception {
