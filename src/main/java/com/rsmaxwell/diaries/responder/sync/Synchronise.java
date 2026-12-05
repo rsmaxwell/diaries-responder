@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -76,64 +77,99 @@ public class Synchronise {
 
     public void perform(Config config, DiaryContext context, String server, User user) throws Exception {
         String suffix=java.util.UUID.randomUUID().toString();
-        // Both clients are disposable and independently owned. Close the snapshot
-        // subscriber first, and always attempt publisher cleanup even if that fails.
-        try (var publisherResource = TemporaryMqttClient.open(server, clientID_sync_pub + "-" + suffix,
-                    TemporaryMqttClient.DisconnectPolicy.GRACEFUL);
-             var subscriberResource = TemporaryMqttClient.open(server, clientID_sync_sub + "-" + suffix,
-                    TemporaryMqttClient.DisconnectPolicy.FORCED)) {
-            MqttAsyncClient publisher = publisherResource.client();
-            MqttAsyncClient subscriber = subscriberResource.client();
-            MqttConnectionOptions publisherOptions=connectionOptions(user);
-            publisher.connect(publisherOptions).waitForCompletion(10000);
-            // An old count is not authoritative while reconciliation is in progress.
-            context.setRetainedManifest(null);
-            publishManifest(publisher, new byte[0]);
+        runLifecycle(
+                () -> TemporaryMqttClient.open(server, clientID_sync_pub + "-" + suffix,
+                        TemporaryMqttClient.DisconnectPolicy.GRACEFUL),
+                () -> TemporaryMqttClient.open(server, clientID_sync_sub + "-" + suffix,
+                        TemporaryMqttClient.DisconnectPolicy.FORCED),
+                (publisher, subscriber) -> reconcile(config, context, user, publisher.client(), subscriber.client()),
+                (publisher, manifest) -> publishManifest(publisher.client(), manifest.payload()),
+                manifest -> {
+                    context.setRetainedManifest(manifest);
+                    log.info("Published retained manifest: {}", manifest.counts());
+                });
+    }
 
-            ConcurrentHashMap<String,String> topicTreeMap=new ConcurrentHashMap<>();
-            SynchroniseCallback sync=new SynchroniseCallback(topicTreeMap);
-            subscriber.setCallback(sync);
-            MqttConnectionOptions snapshotOptions=connectionOptions(user);
-            // MQTT 5 flow control: at most twenty QoS-1/2 publications may be
-            // unacknowledged on the snapshot connection at once. Mosquitto therefore
-            // feeds the retained tree in bounded batches without application sleeps.
-            snapshotOptions.setReceiveMaximum(SynchroniseCallback.SNAPSHOT_RECEIVE_MAXIMUM);
-            subscriber.connect(snapshotOptions).waitForCompletion(10000);
+    @FunctionalInterface
+    interface ResourceFactory<R extends AutoCloseable> {
+        R open() throws Exception;
+    }
 
-            // Keep the barrier outside diaries/# so it never overlaps a retained-state
-            // subscription. Both replay and barrier use QoS 1. Subscribe to the barrier
-            // first, then add one non-overlapping retained branch at a time and wait for
-            // its marker before adding the next branch. Receive Maximum supplies
-            // protocol-level back-pressure while the per-branch split keeps the queued
-            // replay below the broker's finite per-client queue.
-            subscriber.subscribe(new MqttSubscription(sync.barrierFilter(),SynchroniseCallback.BARRIER_QOS)).waitForCompletion(10000);
-            for(String topicFilter:SNAPSHOT_TOPIC_FILTERS) {
-                log.info("Capturing retained MQTT snapshot branch: {}",topicFilter);
-                subscriber.subscribe(new MqttSubscription(topicFilter,SynchroniseCallback.SNAPSHOT_QOS)).waitForCompletion(10000);
-                sync.awaitDrained(publisher);
-                log.info("Retained MQTT snapshot branch drained: {} ({} topics captured total)",topicFilter,topicTreeMap.size());
-            }
-            Map<String,String> databaseMap=context.loadFromDatabase();
-            log.info("sizeof(topicTreeMap) = {}",topicTreeMap.size());
-            log.info("sizeof(databaseMap) = {}",databaseMap.size());
-            addNewEntries(publisher,topicTreeMap,databaseMap);
-            removeOrphanEntries(publisher,topicTreeMap,databaseMap);
-            if(config.isNormaliseOnStartup()) {
-                sync.awaitDrained(publisher);
-                normaliseDiarySequence(publisher,context);
-                normalisePageSequence(publisher,context);
-                normaliseFragmentSequence(publisher,context);
-            }
-            sync.awaitDrained(publisher);
-            validateMapKeys(topicTreeMap,databaseMap);
-            if (!topicTreeMap.keySet().equals(databaseMap.keySet())) {
-                throw new IllegalStateException("Cannot publish manifest: retained tree keys do not match database");
-            }
-            RetainedManifest manifest = new RetainedManifest(topicTreeMap.keySet());
-            publishManifest(publisher, manifest.payload());
-            context.setRetainedManifest(manifest);
-            log.info("Published retained manifest: {}", manifest.counts());
+    @FunctionalInterface
+    interface Reconciliation<R extends AutoCloseable> {
+        RetainedManifest reconcile(R publisher, R subscriber) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ManifestPublication<R extends AutoCloseable> {
+        void publish(R publisher, RetainedManifest manifest) throws Exception;
+    }
+
+    /**
+     * The production ownership and publication sequence, with narrow operation
+     * seams for deterministic failure tests. Reconciliation includes invalidation
+     * and validation. Publication must return only after broker acknowledgement.
+     */
+    static <R extends AutoCloseable> void runLifecycle(ResourceFactory<R> publisherFactory,
+            ResourceFactory<R> subscriberFactory, Reconciliation<R> reconciliation,
+            ManifestPublication<R> publication, Consumer<RetainedManifest> recordManifest) throws Exception {
+        // Reverse declaration order closes the subscriber before the publisher;
+        // try-with-resources also preserves primary and suppressed exceptions.
+        try (R publisher = publisherFactory.open(); R subscriber = subscriberFactory.open()) {
+            RetainedManifest manifest = Objects.requireNonNull(reconciliation.reconcile(publisher, subscriber));
+            publication.publish(publisher, manifest);
+            recordManifest.accept(manifest);
         }
+    }
+
+    private RetainedManifest reconcile(Config config, DiaryContext context, User user,
+            MqttAsyncClient publisher, MqttAsyncClient subscriber) throws Exception {
+        MqttConnectionOptions publisherOptions=connectionOptions(user);
+        publisher.connect(publisherOptions).waitForCompletion(10000);
+        // An old count is not authoritative while reconciliation is in progress.
+        context.setRetainedManifest(null);
+        publishManifest(publisher, new byte[0]);
+
+        ConcurrentHashMap<String,String> topicTreeMap=new ConcurrentHashMap<>();
+        SynchroniseCallback sync=new SynchroniseCallback(topicTreeMap);
+        subscriber.setCallback(sync);
+        MqttConnectionOptions snapshotOptions=connectionOptions(user);
+        // MQTT 5 flow control: at most twenty QoS-1/2 publications may be
+        // unacknowledged on the snapshot connection at once. Mosquitto therefore
+        // feeds the retained tree in bounded batches without application sleeps.
+        snapshotOptions.setReceiveMaximum(SynchroniseCallback.SNAPSHOT_RECEIVE_MAXIMUM);
+        subscriber.connect(snapshotOptions).waitForCompletion(10000);
+
+        // Keep the barrier outside diaries/# so it never overlaps a retained-state
+        // subscription. Both replay and barrier use QoS 1. Subscribe to the barrier
+        // first, then add one non-overlapping retained branch at a time and wait for
+        // its marker before adding the next branch. Receive Maximum supplies
+        // protocol-level back-pressure while the per-branch split keeps the queued
+        // replay below the broker's finite per-client queue.
+        subscriber.subscribe(new MqttSubscription(sync.barrierFilter(),SynchroniseCallback.BARRIER_QOS)).waitForCompletion(10000);
+        for(String topicFilter:SNAPSHOT_TOPIC_FILTERS) {
+            log.info("Capturing retained MQTT snapshot branch: {}",topicFilter);
+            subscriber.subscribe(new MqttSubscription(topicFilter,SynchroniseCallback.SNAPSHOT_QOS)).waitForCompletion(10000);
+            sync.awaitDrained(publisher);
+            log.info("Retained MQTT snapshot branch drained: {} ({} topics captured total)",topicFilter,topicTreeMap.size());
+        }
+        Map<String,String> databaseMap=context.loadFromDatabase();
+        log.info("sizeof(topicTreeMap) = {}",topicTreeMap.size());
+        log.info("sizeof(databaseMap) = {}",databaseMap.size());
+        addNewEntries(publisher,topicTreeMap,databaseMap);
+        removeOrphanEntries(publisher,topicTreeMap,databaseMap);
+        if(config.isNormaliseOnStartup()) {
+            sync.awaitDrained(publisher);
+            normaliseDiarySequence(publisher,context);
+            normalisePageSequence(publisher,context);
+            normaliseFragmentSequence(publisher,context);
+        }
+        sync.awaitDrained(publisher);
+        validateMapKeys(topicTreeMap,databaseMap);
+        if (!topicTreeMap.keySet().equals(databaseMap.keySet())) {
+            throw new IllegalStateException("Cannot publish manifest: retained tree keys do not match database");
+        }
+        return new RetainedManifest(topicTreeMap.keySet());
     }
 
     // MQTT v5 can acknowledge a rejected publish: check the reason codes as well.
