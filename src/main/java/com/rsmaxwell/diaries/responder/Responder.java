@@ -3,6 +3,7 @@ package com.rsmaxwell.diaries.responder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
@@ -143,17 +144,7 @@ public class Responder {
 			responder.run(config);
 
 		} catch (MqttException e) {
-			Throwable cause = e.getCause();
-			if (cause instanceof ConnectException) {
-				System.err.println("Unable to connect to MQTT broker at: " + config.getMqtt().getServer());
-				System.err.println("Possible reasons:");
-				System.err.println(" - Mosquitto is not running");
-				System.err.println(" - Another instance of the Responder is already running");
-				System.err.println(" - Port " + config.getMqtt().getPort() + " is blocked or unavailable");
-			} else {
-				System.err.println("MQTT Exception occurred: " + e.getMessage());
-				e.printStackTrace();
-			}
+			reportMqttFailure(e, config.getMqtt().getServer(), config.getMqtt().getPort(), System.err);
 			System.exit(1);
 
 		} catch (Exception e) {
@@ -161,6 +152,21 @@ public class Responder {
 			e.printStackTrace();
 			System.exit(2);
 		}
+	}
+
+	/** Preserve the full exception tree, including suppressed lifecycle failures. */
+	static void reportMqttFailure(MqttException e, String server, int port, PrintStream err) {
+		if (e.getCause() instanceof ConnectException) {
+			err.println("Unable to connect to MQTT broker at: " + server);
+			err.println("Possible reasons:");
+			err.println(" - Mosquitto is not running");
+			err.println(" - Another instance of the Responder is already running");
+			err.println(" - Port " + port + " is blocked or unavailable");
+		} else {
+			err.println("MQTT Exception occurred: " + e.getMessage());
+		}
+		// The connection-specific summary must not hide suppressed cleanup failures.
+		e.printStackTrace(err);
 	}
 
 	static void startFileServer(Config config) throws Exception {
