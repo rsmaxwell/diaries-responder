@@ -1,5 +1,7 @@
 # diaries-responder
 
+Historical change-control records are maintained outside the application Git repositories, in the independent change-control directory (on the primary Windows workstation: `C:\Users\Richard\change-control`). Paths beginning with `complete/` in historical evidence references are relative to that directory, not this repository.
+
 `diaries-responder` is the Java responder/server for the Diaries application.
 
 It listens for MQTT RPC requests from `diaries-editor`, validates and executes those requests, stores durable state in PostgreSQL, publishes retained MQTT topic-tree updates, and serves static diary/image files.
@@ -324,8 +326,8 @@ The 0024 Image model is registered with the EntityManager factory and its
 repository is installed in `DiaryContext` during startup. Apply the explicit
 0024 Phase 2 schema migration before running with Hibernate schema validation;
 keep Hibernate DDL configuration at `validate` or `none`, not automatic schema
-creation/update. The migration runbook is in the parent repository's
-`change-control/complete/0024-FEAT - introduce reusable persistent Image catalogue/migration/README.md`.
+creation/update. The migration runbook is in the independent change-control directory under
+`complete/0024-FEAT - introduce reusable persistent Image catalogue/migration/README.md`.
 
 `DiaryContext.inflateImage` loads independent Image metadata. `saveImage`
 returns a committed copy without changing the caller's candidate; `updateImage`
@@ -440,7 +442,7 @@ Phase 5 tests cover path attacks, content detection, concurrent uploads,
 rollback/backup restoration, uncertain commits and post-commit publication.
 `src/test/resources/image-inspection/PackagedInspectionProbe.java` additionally
 checks decoder discovery and filesystem operations against the fat JAR on
-Windows and Linux. Evidence is recorded in the parent change-control package
+Windows and Linux. Evidence is recorded in the independent completed 0024 change-control record
 `evidence/phase-05-services`.
 
 ## Static file server
@@ -629,7 +631,7 @@ replays committed Image topics. Use a separate output directory for every run.
 
 The actual-copy proof and operational details, including excluded legacy images
 and retry/failure handling, are recorded in
-[0024 Phase 8 evidence](../change-control/complete/0024-FEAT%20-%20introduce%20reusable%20persistent%20Image%20catalogue/evidence/phase-08-reconciliation/README.md).
+0024 Phase 8 evidence (independent change control: `complete/0024-FEAT - introduce reusable persistent Image catalogue/evidence/phase-08-reconciliation/README.md`).
 
 ### Image catalogue automated validation (0024 Phase 9)
 
@@ -648,7 +650,7 @@ enables database/broker integration tests, and runs responder/web tests and
 builds plus Angular tests and its production build. It rejects failed or skipped
 tests, checks diffs, stops its own containers, and hashes the resulting evidence.
 No live configuration or Files root is accepted. See the
-[Phase 9 evidence and coverage](../change-control/complete/0024-FEAT%20-%20introduce%20reusable%20persistent%20Image%20catalogue/evidence/phase-09-validation/README.md).
+Phase 9 evidence and coverage (independent change control: `complete/0024-FEAT - introduce reusable persistent Image catalogue/evidence/phase-09-validation/README.md`).
 
 ## Image deletion service primitives (0030 Step 3)
 
@@ -704,13 +706,13 @@ retained payload to `diaries/images/<id>` and waits up to ten seconds for broker
 acknowledgement. Rejection, timeout or publication failure preserves the recovery
 backup and returns 500. The generic DTO removal method remains unchanged for
 existing callers. Client wrapper and UI integration are subsequent 0030 steps.
-Validation and disposable database/broker runner: parent feature `evidence/Step 5`.
+Validation and disposable database/broker runner: independent completed 0030 feature `evidence/Step 5`.
 
 ## 0025 Fragment Image persistence prerequisite
 
 The Fragment repository now reads/writes nullable `fragment.image_id`. Before running
 this responder against an existing database, apply the reviewed
-[0025 Step 2 migration](../change-control/in-progress/0025-FEAT%20-%20add%20responder%20ImageFragment%20persistence%20and%20RPC/migration/README.md)
+0025 Step 2 migration (independent change control: `complete/0025-FEAT - add responder ImageFragment persistence and RPC/migration/README.md`)
 using its backup/preflight procedure. Restoring a pre-0025 backup also requires this
 migration before startup; do not rely on Hibernate schema update to install the FK,
 index and type constraint. The Step 3 integration runner restores the frozen backup
@@ -828,7 +830,7 @@ invariant matrix), `AddFragmentContractTest` (legacy Marquee creation contract),
 cross-type handler rejection). They require no database or broker connection and
 complement the existing Image creation/update, retained DTO, repository and recovery
 tests. Database concurrency and constraints remain separately verified integration
-concerns. See [Step 10 evidence](../change-control/in-progress/0025-FEAT%20-%20add%20responder%20ImageFragment%20persistence%20and%20RPC/evidence/Step%2010/README.md)
+concerns. See Step 10 evidence (independent change control: `complete/0025-FEAT - add responder ImageFragment persistence and RPC/evidence/Step 10/README.md`)
 for the coverage matrix and recorded results.
 
 
@@ -839,7 +841,7 @@ creates an isolated Diary/Page, two Images and mixed Fragments, then verifies re
 PostgreSQL constraints and handler lifecycle behavior with actual retained Mosquitto
 messages. The Step 11 runner also executes both attach/delete race orderings, uses
 Hibernate schema validation, and checks restored database row hashes after cleanup.
-Use the [Step 11 runner and evidence](../change-control/in-progress/0025-FEAT%20-%20add%20responder%20ImageFragment%20persistence%20and%20RPC/evidence/Step%2011/README.md)
+Use the Step 11 runner and evidence (independent change control: `complete/0025-FEAT - add responder ImageFragment persistence and RPC/evidence/Step 11/README.md`)
 for disposable setup; ordinary test runs skip these environment-gated tests. Live RPC
 request dispatch and restart replay verification remain Step 12.
 
@@ -848,7 +850,7 @@ request dispatch and restart replay verification remain Step 12.
 
 The disposable Step 12 fixture verifies create/edit/delete through real MQTT requests
 and replies, then recreates persistence/connection state and runs production startup
-reconciliation. See [Step 12 evidence](../change-control/in-progress/0025-FEAT%20-%20add%20responder%20ImageFragment%20persistence%20and%20RPC/evidence/Step%2012/README.md).
+reconciliation. See Step 12 evidence (independent change control: `complete/0025-FEAT - add responder ImageFragment persistence and RPC/evidence/Step 12/README.md`).
 
 mqtt-rpc 0.0.8 rejects null values in Request.args. The responder's scoped
 ImageFragmentMessageHandler adapter preserves explicit `imageId:null` for
