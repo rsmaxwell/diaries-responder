@@ -4,7 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +28,22 @@ import org.eclipse.paho.mqttv5.common.MqttSubscription;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import com.rsmaxwell.diaries.responder.dto.DiaryDTO;
+import com.rsmaxwell.diaries.responder.dto.PageDTO;
+import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
+import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
+import com.rsmaxwell.diaries.responder.model.Diary;
+import com.rsmaxwell.diaries.responder.model.Page;
+import com.rsmaxwell.diaries.responder.model.Fragment;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
+import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.repository.DiaryRepository;
+import com.rsmaxwell.diaries.responder.repository.PageRepository;
+import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
+import com.rsmaxwell.diaries.responder.repository.MarqueeRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityTransaction;
 
 import com.rsmaxwell.diaries.responder.config.Config;
 import com.rsmaxwell.diaries.responder.config.User;
@@ -82,6 +104,133 @@ class SynchroniseLargeRetainedTreeMqttIntegrationTest {
                 "images", TOPICS_PER_BRANCH), context.getRetainedManifest().counts());
         assertEquals(new String(context.getRetainedManifest().payload(), StandardCharsets.UTF_8),
                 retainedManifest(url));
+    }
+
+    @Test
+    @Timeout(value = 3, unit = TimeUnit.MINUTES)
+    void startupNormalisesAllThreeSequencesAndPublishesCorrectedRetainedPayloads() throws Exception {
+        String url = System.getenv("DIARIES_IMAGE_MQTT_TEST_URL");
+        assertTrue(url.matches("tcp://127\\.0\\.0\\.1:[0-9]+"));
+        Config config = new Config();
+        config.setNormaliseOnStartup(true);
+        User user = new User();
+        user.setUsername("diaries-responder");
+        user.setPassword("phase4-fixture");
+
+        BigDecimal corrected = new BigDecimal("1.0000");
+        Diary diary = new Diary("0076 fixture");
+        diary.setId(101L);
+        diary.setSequence(new BigDecimal("7.0000"));
+        Page page = Page.builder().id(102L).diary(diary).name("fixture-page")
+                .sequence(new BigDecimal("9.0000")).extension("jpg").width(100).height(100).build();
+        FragmentDBDTO fragmentRow = FragmentDBDTO.builder().id(103L).diaryId(101L).pageId(102L)
+                .year(2096).month(3).day(13).sequence(new BigDecimal("12.0000"))
+                .placement(FragmentPlacement.DATED).type(FragmentType.TEXT).text("0076 fixture").build();
+        Fragment fragment = new Fragment(page, fragmentRow);
+        Map<String,String> initial = sequenceSnapshot(diary, page, fragment);
+        // Build the expected payloads before calling the implementation, using independent copies.
+        Diary expectedDiary = new Diary(new DiaryDTO(diary));
+        expectedDiary.setSequence(corrected);
+        Page expectedPage = new Page(expectedDiary, new PageDTO(page));
+        expectedPage.setSequence(corrected);
+        Fragment expectedFragment = new Fragment(expectedPage, fragmentRow);
+        expectedFragment.setSequence(corrected);
+        Map<String,String> expected = sequenceSnapshot(expectedDiary, expectedPage, expectedFragment);
+        assertEquals(5, expected.size());
+        assertEquals(initial.keySet(), expected.keySet());
+        for (String topic : expected.keySet()) {
+            assertTrue(!initial.get(topic).equals(expected.get(topic)), topic);
+        }
+
+        AtomicReference<Diary> diaryState = new AtomicReference<>(diary);
+        AtomicReference<Page> pageState = new AtomicReference<>(page);
+        AtomicReference<Fragment> fragmentState = new AtomicReference<>(fragment);
+        List<String> events = new ArrayList<>();
+        boolean[] active = {false};
+        EntityTransaction transaction = fixtureProxy(EntityTransaction.class, (p,m,a) -> {
+            switch (m.getName()) {
+                case "begin": assertTrue(!active[0]); active[0] = true; events.add("begin"); return null;
+                case "commit": assertTrue(active[0]); active[0] = false; events.add("commit"); return null;
+                case "rollback": active[0] = false; events.add("rollback"); return null;
+                case "isActive": return active[0];
+                default: throw new AssertionError("Unexpected transaction call: " + m.getName());
+            }
+        });
+        DiaryContext context = new DiaryContext() {
+            @Override public Map<String,String> loadFromDatabase() { return initial; }
+            @Override public Fragment inflateFragment(FragmentDBDTO row) {
+                assertEquals(fragmentRow.getId(), row.getId());
+                return fragmentState.get();
+            }
+        };
+        context.setEntityManager(fixtureProxy(EntityManager.class, (p,m,a) -> {
+            if (m.getName().equals("getTransaction")) return transaction;
+            throw new AssertionError("Unexpected entity manager call: " + m.getName());
+        }));
+        context.setDiaryRepository(fixtureProxy(DiaryRepository.class, (p,m,a) -> {
+            switch (m.getName()) {
+                case "findAll": return List.of(new DiaryDTO(diaryState.get()));
+                case "findById": assertEquals(101L, a[0]); return Optional.of(new DiaryDTO(diaryState.get()));
+                case "update":
+                    assertTrue(active[0]);
+                    Diary updated = (Diary)a[0];
+                    assertEquals(101L, updated.getId()); assertEquals(corrected, updated.getSequence());
+                    diaryState.set(updated); events.add("diary"); return 1;
+                default: throw new AssertionError("Unexpected diary repository call: " + m.getName());
+            }
+        }));
+        context.setPageRepository(fixtureProxy(PageRepository.class, (p,m,a) -> {
+            switch (m.getName()) {
+                case "findAllByDiary": assertEquals(101L, a[0]); return List.of(new PageDTO(pageState.get()));
+                case "update":
+                    assertTrue(active[0]);
+                    Page updated = (Page)a[0];
+                    assertEquals(102L, updated.getId()); assertEquals(corrected, updated.getSequence());
+                    pageState.set(updated); events.add("page"); return 1;
+                default: throw new AssertionError("Unexpected page repository call: " + m.getName());
+            }
+        }));
+        context.setFragmentRepository(fixtureProxy(FragmentRepository.class, (p,m,a) -> {
+            switch (m.getName()) {
+                case "findAll": return List.of(fragmentRow);
+                case "update":
+                    assertTrue(active[0]);
+                    Fragment updated = (Fragment)a[0];
+                    assertEquals(103L, updated.getId()); assertEquals(corrected, updated.getSequence());
+                    fragmentState.set(updated); events.add("fragment"); return 1;
+                default: throw new AssertionError("Unexpected fragment repository call: " + m.getName());
+            }
+        }));
+        context.setMarqueeRepository(fixtureProxy(MarqueeRepository.class, (p,m,a) -> {
+            if (m.getName().equals("findByFragment")) {
+                assertEquals(103L, ((Fragment)a[0]).getId());
+                return Optional.empty();
+            }
+            throw new AssertionError("Unexpected marquee repository call: " + m.getName());
+        }));
+
+        new Synchronise().perform(config, context, url, user);
+        assertEquals(List.of("begin", "diary", "commit", "begin", "page", "commit",
+                "begin", "fragment", "commit"), events);
+        assertTrue(!active[0]);
+        assertEquals(expected, retainedSnapshot(url, expected.size()));
+        assertEquals(Map.of("diaries", 1, "pages", 1, "fragments", 1, "marquees", 0, "images", 0),
+                context.getRetainedManifest().counts());
+        assertEquals(new String(new RetainedManifest(expected.keySet()).payload(), StandardCharsets.UTF_8),
+                retainedManifest(url));
+    }
+
+    private static Map<String,String> sequenceSnapshot(Diary diary, Page page, Fragment fragment) throws Exception {
+        String diaryJson = new DiaryDTO(diary).toJson();
+        String pageJson = new PageDTO(page).toJson();
+        String fragmentJson = new FragmentPublishDTO(fragment, null).toJson();
+        return Map.of("diaries/diaries/101", diaryJson,
+                "diaries/diaries/101/102", pageJson, "diaries/pages/102", pageJson,
+                "diaries/fragments/103", fragmentJson, "diaries/dates/2096/3/13/103", fragmentJson);
+    }
+
+    private static <T> T fixtureProxy(Class<T> type, InvocationHandler handler) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
     }
 
     private static String retainedManifest(String url) throws Exception {

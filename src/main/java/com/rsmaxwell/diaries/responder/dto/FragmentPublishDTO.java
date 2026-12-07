@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
+import com.rsmaxwell.diaries.responder.sync.StartupPublication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -129,6 +130,13 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 			log.info("Publishing fragmentId: {} to topic: {}, version: {}", this.getId(), topic, this.getVersion());
 
 			publisher.publish(client, topic, toJson().getBytes());
+		}
+	}
+
+	/** Startup worker only: wait for each QoS 1 publication before submitting the next. */
+	public void publishForSynchronisation(MqttAsyncClient client) throws Exception {
+		for (String topic : getTopics()) {
+			StartupPublication.publish(client, topic, toJson().getBytes(), true);
 		}
 	}
 

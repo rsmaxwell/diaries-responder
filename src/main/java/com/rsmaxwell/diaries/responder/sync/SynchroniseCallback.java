@@ -66,8 +66,7 @@ public class SynchroniseCallback extends Adapter {
      * replay, so the marker is queued after it on the snapshot client's reliable stream.
      */
     public void awaitDrained(MqttAsyncClient markerPublisher) throws Exception {
-        awaitDrained(topic -> markerPublisher.publish(topic,new byte[]{1},BARRIER_QOS,false)
-                .waitForCompletion(10_000),DEFAULT_DRAIN_TIMEOUT_MILLIS);
+        awaitDrained(topic -> StartupPublication.publish(markerPublisher, topic, new byte[]{1}, false),DEFAULT_DRAIN_TIMEOUT_MILLIS);
     }
 
     void awaitDrained(BarrierPublisher publisher,long timeoutMillis) throws Exception {

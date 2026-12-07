@@ -18,7 +18,6 @@ import java.util.stream.StreamSupport;
 
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
-import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.MqttSubscription;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -172,18 +171,8 @@ public class Synchronise {
         return new RetainedManifest(topicTreeMap.keySet());
     }
 
-    // MQTT v5 can acknowledge a rejected publish: check the reason codes as well.
     static void publishManifest(MqttAsyncClient publisher, byte[] payload) throws Exception {
-        var delivery = publisher.publish(RetainedManifest.TOPIC, payload, 1, true);
-        delivery.waitForCompletion(10_000);
-        var reasons = delivery.getReasonCodes();
-        if (reasons != null) {
-            for (int reason : reasons) {
-                if (reason >= 128) {
-                    throw new IllegalStateException("Manifest publication rejected by broker: " + reason);
-                }
-            }
-        }
+        StartupPublication.publish(publisher, RetainedManifest.TOPIC, payload, true);
     }
 
     private static MqttConnectionOptions connectionOptions(User user) {
@@ -255,7 +244,7 @@ public class Synchronise {
 			for (Diary diary : updatedDiaries) {
 				log.info(String.format("publishing diary id: %d, name: %s, sequence: %s", diary.getId(), diary.getName(), diary.getSequence().toPlainString()));
 				DiaryDTO diaryDTO = new DiaryDTO(diary);
-				diaryDTO.publish(client);
+				diaryDTO.publishForSynchronisation(client);
 			}
 		}
 	}
@@ -329,7 +318,7 @@ public class Synchronise {
 				// Publish the updated pages to the topic tree
 				for (Page page : updatedPages) {
 					PageDTO pageDTO = new PageDTO(page);
-					pageDTO.publish(client);
+					pageDTO.publishForSynchronisation(client);
 				}
 			}
 		}
@@ -413,7 +402,7 @@ public class Synchronise {
 				}
 
 				FragmentPublishDTO dto = new FragmentPublishDTO(f, marquee);
-				dto.publish(client);
+				dto.publishForSynchronisation(client);
 			}
 		}
 	}
@@ -466,16 +455,8 @@ public class Synchronise {
 	}
 
 	private void publish(MqttAsyncClient client, String topic, String value) throws Exception {
-		MqttMessage message;
-		if (value != null) {
-			message = new MqttMessage(value.getBytes(StandardCharsets.UTF_8));
-		} else {
-			message = new MqttMessage(new byte[0]); // use empty payload to delete retained
-		}
-
-		message.setRetained(true); // <-- This is critical for deletes to work
-		message.setQos(1);
-		client.publish(topic, message).waitForCompletion();
+		byte[] payload = value == null ? new byte[0] : value.getBytes(StandardCharsets.UTF_8);
+		StartupPublication.publish(client, topic, payload, true);
 		log.info(String.format("publish: topic: %s", topic));
 		log.info(String.format("         value: %s", value));
 	}
