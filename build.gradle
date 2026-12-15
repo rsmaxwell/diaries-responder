@@ -231,6 +231,26 @@ repositories {
         name = 'archiva'
         url = "${mavenRepositoryBaseURL}/releases"
     }
+
+    // 0072-DEF: the Paho fork build is published to integration; take only that group from it.
+    maven {
+        name = 'archivaIntegrationPaho'
+        url = "${mavenRepositoryBaseURL}/integration"
+        content {
+            includeGroup 'com.rsmaxwell.paho'
+        }
+    }
+}
+
+// 0072-DEF: use the Paho fork build everywhere, including where mqtt-rpc brings in
+// org.eclipse.paho transitively, so only one Paho is on the classpath.
+// Remove (with the repository above and the catalog entry) when upstream releases the fixes.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute module('org.eclipse.paho:org.eclipse.paho.mqttv5.client') using module(
+            "com.rsmaxwell.paho:org.eclipse.paho.mqttv5.client:${libs.versions.paho.fork.get()}"
+        ) because '0072-DEF: Paho MQTT v5 lifecycle fixes, pending upstream PR #1108'
+    }
 }
 
 dependencies {
@@ -252,7 +272,7 @@ dependencies {
     implementation libs.geocoder
     implementation libs.carrier
     runtimeOnly libs.postgresql
-    implementation libs.org.eclipse.paho.mqttv5.client
+    implementation libs.com.rsmaxwell.paho.mqttv5.client
     implementation libs.jbcrypt
     implementation libs.jackson.databind
     implementation libs.jjwt.api
