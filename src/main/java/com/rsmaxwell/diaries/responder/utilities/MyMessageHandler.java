@@ -38,7 +38,11 @@ public class MyMessageHandler implements MqttCallback {
 	@Override
 	public void messageArrived(String topic, MqttMessage message) throws Exception {
 		log.info("Message received on topic '{}': {}", topic, new String(message.getPayload()));
-		messageHandler.messageArrived(topic, message);
+		// 0069-FEAT: serialise with background work that shares the EntityManager.
+		ResponderSerialisation.run(() -> {
+			messageHandler.messageArrived(topic, message);
+			return null;
+		});
 	}
 
 	@Override

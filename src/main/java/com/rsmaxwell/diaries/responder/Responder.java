@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,6 +73,9 @@ import com.rsmaxwell.diaries.responder.sync.Synchronise;
 import com.rsmaxwell.diaries.responder.sync.ManifestPublisherClient;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState;
+import com.rsmaxwell.diaries.responder.utilities.FragmentLockExpiry;
+import com.rsmaxwell.diaries.responder.utilities.ResponderSerialisation;
+import com.rsmaxwell.diaries.responder.config.FragmentLockPolicy;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
 import com.rsmaxwell.diaries.responder.utilities.GetEntityManager;
 import com.rsmaxwell.diaries.responder.utilities.MyMessageHandler;
@@ -279,6 +283,13 @@ public class Responder {
 		log.debug(String.format("    refreshPeriod:     %8s = %d Seconds", config.getRefreshPeriod(), config.getRefreshPeriodSeconds()));
 		log.debug(String.format("    refreshExpiration: %8s = %d Seconds", config.getRefreshExpiration(), config.getRefreshExpirationSeconds()));
 		log.debug(String.format("    normaliseOnStartup: %8s", config.getNormaliseOnStartup()));
+		log.info(String.format("    fragmentLockTtl:   %8d Seconds", config.getFragmentLockTtl().toSeconds()));
+		Integer configuredLockTtl = config.getFragmentLockTtlSeconds();
+		if (configuredLockTtl != null && configuredLockTtl > 0
+				&& configuredLockTtl < FragmentLockPolicy.MINIMUM_TTL.toSeconds()) {
+			log.warn(String.format("fragmentLockTtlSeconds=%d is below the minimum; using %d seconds", configuredLockTtl,
+					FragmentLockPolicy.MINIMUM_TTL.toSeconds()));
+		}
 
 		// @formatter:off
 		try (EntityManagerFactory entityManagerFactory = GetEntityManager.adminFactory(dbConfig);
@@ -350,7 +361,8 @@ public class Responder {
 		publisherClient.connect(publisherConnOpts).waitForCompletion();
 
 		context.setPublisherClient(publisherClient);
-		releaseStaleLocks(context);
+		// Release locks that expired while the Responder was not running (0069-FEAT).
+		ResponderSerialisation.run(() -> FragmentLockExpiry.releaseExpired(context, Instant.now()));
 
 		log.info(String.format("Connecting to broker '%s' as '%s'", server, clientID_listener));
 		MqttConnectionOptions listenerConnOpts = new MqttConnectionOptions();
@@ -361,56 +373,16 @@ public class Responder {
 
 		listenerClient.connect(listenerConnOpts).waitForCompletion();
 
+		// Expire abandoned fragment locks while running (0069-FEAT).
+		ScheduledExecutorService lockExpiry = FragmentLockExpiry.schedule(context);
+
 		// Wait till quit request received
 		messageHandler.waitForCompletion();
+
+		lockExpiry.shutdownNow();
 
 		publisherClient.disconnect().waitForCompletion();
 		listenerClient.disconnect().waitForCompletion();
 	}
 
-	private void releaseStaleLocks(DiaryContext context) throws Exception {
-
-		FragmentRepository fragmentRepository = context.getFragmentRepository();
-
-		EntityManager em = context.getEntityManager();
-		EntityTransaction tx = em.getTransaction();
-
-		Instant olderThan = Instant.now().minus(context.getConfig().getFragmentLockTtl());
-
-		List<ResolvedFragmentState> releasedFragments = new ArrayList<>();
-
-		try {
-			tx.begin();
-
-			Iterable<FragmentDBDTO> staleLockedFragmentDTOs = fragmentRepository.findStaleLocks(olderThan);
-
-			for (FragmentDBDTO fragmentDTO : staleLockedFragmentDTOs) {
-
-				Fragment fragment = context.inflateFragment(fragmentDTO);
-
-				log.info("Responder.releaseStaleLocks: releasing stale lock on fragment id={}, lockUserId={}, lockSessionId={}, lockTimeStamp={}", fragment.getId(),
-						fragment.getLock() == null ? null : fragment.getLock().lockUserId(), fragment.getLock() == null ? null : fragment.getLock().lockSessionId(),
-						fragment.getLock() == null ? null : fragment.getLock().lockTimeStamp());
-
-				ResolvedFragmentState resolvedState = FragmentLocking.clearLockInCurrentTransaction(context, fragment);
-
-				releasedFragments.add(resolvedState);
-			}
-
-			tx.commit();
-
-		} catch (Exception e) {
-			if (tx.isActive()) {
-				tx.rollback();
-			}
-			throw e;
-		}
-
-		/*
-		 * Publish only after the DB transaction has committed. Otherwise clients could see an unlocked fragment that was not actually committed to the database.
-		 */
-		for (ResolvedFragmentState resolvedState : releasedFragments) {
-			FragmentLocking.publish(context, resolvedState);
-		}
-	}
 }

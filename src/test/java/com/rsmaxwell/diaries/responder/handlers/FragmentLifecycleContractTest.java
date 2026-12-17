@@ -70,6 +70,14 @@ class FragmentLifecycleContractTest {
                 rows.put(f.getId(), f); writes++; yield f.getId();
             }
             case "update" -> { assertTrue(active); Fragment f = (Fragment) a[0]; rows.put(f.getId(), f); writes++; yield 1; }
+            case "findStaleLocks" -> {
+                assertTrue(active);
+                long cutoff = ((java.time.Instant) a[0]).toEpochMilli();
+                yield rows.values().stream()
+                        .filter(f -> f.getLock() != null && f.getLock().isLocked() && f.getLock().lockTimeStamp() != null
+                                && f.getLock().lockTimeStamp() < cutoff)
+                        .sorted(Comparator.comparing(Fragment::getId)).map(this::dbDto).toList();
+            }
             case "updateSequence" -> {
                 assertTrue(active);
                 Fragment f = rows.get((Long) a[0]);
@@ -180,6 +188,56 @@ class FragmentLifecycleContractTest {
             assertTrue(new ObjectMapper().readTree(retained.get("diaries/fragments/" + id)).get("lock").isNull());
         }
         assertTrue(publications.stream().allMatch(t -> t.startsWith("diaries/fragments/") || t.startsWith("diaries/dates/")));
+    }
+    // 0069-FEAT: fragment-lock expiry and refresh
+    @Test void expiryReleasesOnlyLocksOlderThanTheTimeoutAndPublishesAfterCommit() throws Exception {
+        java.time.Instant now = java.time.Instant.parse("2026-12-16T12:00:00Z");
+        seed(201L, FragmentType.TEXT, false); seed(202L, FragmentType.TEXT, false); seed(203L, FragmentType.IMAGE, false);
+        rows.get(201L).setLock(LockInfo.locked(42L, "editor", "Editor", "walked-away", now.minusSeconds(901)));
+        rows.get(202L).setLock(LockInfo.locked(42L, "editor", "Editor", "typing", now.minusSeconds(899)));
+        assertEquals(1, FragmentLockExpiry.releaseExpired(context, now));
+        assertNull(rows.get(201L).getLock());
+        assertTrue(rows.get(202L).getLock().isLockedBy(42L, "typing"));
+        assertNull(rows.get(203L).getLock());
+        assertEquals(1, commits); assertEquals(0, rollbacks); assertFalse(active);
+        assertTrue(publications.contains("diaries/fragments/201"));
+        assertTrue(publications.stream().allMatch(t -> t.endsWith("/201")), publications.toString());
+        assertTrue(new ObjectMapper().readTree(retained.get("diaries/fragments/201")).get("lock").isNull());
+        publications.clear();
+        assertEquals(0, FragmentLockExpiry.releaseExpired(context, now));
+        assertTrue(publications.isEmpty());
+    }
+    @Test void ownerRelockRefreshesTheLockAndOthersTakeOverOnlyAfterExpiry() throws Exception {
+        seed(211L, FragmentType.TEXT, false);
+        java.time.Instant earlier = java.time.Instant.now().minusSeconds(600);
+        rows.get(211L).setLock(LockInfo.locked(42L, "editor", "Editor", "mine", earlier));
+        assertEquals(409, assertThrows(RpcStatusException.class, () ->
+                new LockFragment().handleRequest(context, Map.of("id", 211L), auth(43L, "other"))).getStatus().code());
+        assertEquals(200, new LockFragment().handleRequest(context, Map.of("id", 211L), auth(42L, "mine")).status().code());
+        assertTrue(rows.get(211L).getLock().isLockedBy(42L, "mine"));
+        assertTrue(rows.get(211L).getLock().lockTimeStamp() > earlier.toEpochMilli());
+        rows.get(211L).setLock(LockInfo.locked(42L, "editor", "Editor", "mine", java.time.Instant.now().minusSeconds(901)));
+        assertEquals(200, new LockFragment().handleRequest(context, Map.of("id", 211L), auth(43L, "other")).status().code());
+        assertTrue(rows.get(211L).getLock().isLockedBy(43L, "other"));
+    }
+    @Test void saveAfterExpiryNeedsTheLockAgainAndStillChecksTheVersion() throws Exception {
+        seed(221L, FragmentType.TEXT, false);
+        rows.get(221L).setLock(LockInfo.locked(42L, "editor", "Editor", "mine", java.time.Instant.now().minusSeconds(901)));
+        assertEquals(1, FragmentLockExpiry.releaseExpired(context, java.time.Instant.now()));
+        var args = Map.<String,Object>of("id",221L,"version",0L,"year",1830,"month",3,"day",8,"sequence",1,"text","Draft");
+        assertEquals(400, assertThrows(RpcStatusException.class, () ->
+                new UpdateFragment().handleRequest(context, args, auth(42L, "mine"))).getStatus().code());
+        // Another session edits and saves meanwhile: version 0 -> 1.
+        assertEquals(200, new LockFragment().handleRequest(context, Map.of("id", 221L), auth(43L, "other")).status().code());
+        assertEquals(200, new UpdateFragment().handleRequest(context,
+                Map.<String,Object>of("id",221L,"version",0L,"year",1830,"month",3,"day",8,"sequence",1,"text","Theirs"),
+                auth(43L, "other")).status().code());
+        // The first session re-takes the lock, but its draft is based on version 0: refused, nothing written.
+        assertEquals(200, new LockFragment().handleRequest(context, Map.of("id", 221L), auth(42L, "mine")).status().code());
+        int before = writes;
+        assertEquals(400, assertThrows(RpcStatusException.class, () ->
+                new UpdateFragment().handleRequest(context, args, auth(42L, "mine"))).getStatus().code());
+        assertEquals(before, writes); assertEquals("Theirs", rows.get(221L).getText());
     }
     @Test void deletingOneSharedReferenceLeavesOtherFragmentAndImageUntouched() throws Exception {
         seed(123L, FragmentType.IMAGE, false); seed(124L, FragmentType.IMAGE, false);

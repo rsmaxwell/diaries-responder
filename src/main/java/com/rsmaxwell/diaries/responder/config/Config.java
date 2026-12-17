@@ -50,6 +50,7 @@ public class Config {
 			return FragmentLockPolicy.DEFAULT_TTL;
 		}
 
-		return Duration.ofSeconds(seconds);
+		Duration ttl = Duration.ofSeconds(seconds);
+		return ttl.compareTo(FragmentLockPolicy.MINIMUM_TTL) < 0 ? FragmentLockPolicy.MINIMUM_TTL : ttl;
 	}
 }
