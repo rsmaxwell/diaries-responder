@@ -852,11 +852,12 @@ The disposable Step 12 fixture verifies create/edit/delete through real MQTT req
 and replies, then recreates persistence/connection state and runs production startup
 reconciliation. See Step 12 evidence (independent change control: `complete/0025-FEAT - add responder ImageFragment persistence and RPC/evidence/Step 12/README.md`).
 
-mqtt-rpc 0.0.8 rejects null values in Request.args. The responder's scoped
-ImageFragmentMessageHandler adapter preserves explicit `imageId:null` for
-addImageFragment/updateFragment so clearing works over the wire. Authentication and
-handler validation remain authoritative; other requests use the existing dispatcher.
-Remove this adapter after upgrading to a verified null-preserving dependency.
+Explicit `imageId:null` for addImageFragment/updateFragment (clear the Image) reaches
+the handlers through the ordinary mqtt-rpc dispatcher: from mqtt-rpc 0.0.11, Request.args
+keeps null values distinct from absent keys (0087-DEF). The earlier
+ImageFragmentMessageHandler adapter (needed while mqtt-rpc rejected nulls) was removed.
+Since 0.0.11, a missing, null or wrong-type argument read through mqtt-rpc `Utilities`
+is a `400 bad request` with a reason naming the argument (never its value).
 Step 13 introduced the production authoring gate in a disabled rollout state. 0027 has now completed the reader/client prerequisites and verified the enabled production state; `false` remains the non-destructive rollback setting.
 
 

@@ -220,6 +220,19 @@ class FragmentLifecycleContractTest {
         assertEquals(200, new LockFragment().handleRequest(context, Map.of("id", 211L), auth(43L, "other")).status().code());
         assertTrue(rows.get(211L).getLock().isLockedBy(43L, "other"));
     }
+    /** 0087-DEF: a bad id is a 400 naming the argument, not a 500, and changes nothing. */
+    @Test void lockWithANullOrWrongTypeIdIsABadRequestWithoutSideEffects() throws Exception {
+        seed(231L, FragmentType.TEXT, false); int published = publications.size();
+        Map<String, Object> nullId = new HashMap<>(); nullId.put("id", null);
+        RpcStatusException nullError = assertThrows(RpcStatusException.class,
+                () -> new LockFragment().handleRequest(context, nullId, auth(42L, "mine")));
+        assertEquals(400, nullError.getStatus().code()); assertEquals("null argument 'id'", nullError.getMessage());
+        RpcStatusException typeError = assertThrows(RpcStatusException.class,
+                () -> new LockFragment().handleRequest(context, Map.of("id", "abc"), auth(42L, "mine")));
+        assertEquals(400, typeError.getStatus().code());
+        assertEquals("argument 'id' must be a number, not a string", typeError.getMessage());
+        assertNull(rows.get(231L).getLock()); assertEquals(published, publications.size());
+    }
     @Test void saveAfterExpiryNeedsTheLockAgainAndStillChecksTheVersion() throws Exception {
         seed(221L, FragmentType.TEXT, false);
         rows.get(221L).setLock(LockInfo.locked(42L, "editor", "Editor", "mine", java.time.Instant.now().minusSeconds(901)));

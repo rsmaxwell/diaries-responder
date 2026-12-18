@@ -95,7 +95,7 @@ public class Responder {
 	static final String clientID_publisher = "responder";
 	static final String clientID_listener = "listener";
 	static final int qos = 0;
-	static MessageHandler messageHandler = new com.rsmaxwell.diaries.responder.utilities.ImageFragmentMessageHandler();
+	static MessageHandler messageHandler = new MessageHandler();
 	static MyMessageHandler myMessageHandler = new MyMessageHandler(messageHandler);
 
 	static {
