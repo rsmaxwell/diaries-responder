@@ -11,6 +11,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.rsmaxwell.diaries.responder.utilities.Field;
+import com.rsmaxwell.diaries.responder.utilities.RefusalReason;
+import com.rsmaxwell.diaries.responder.utilities.RegistrationRefused;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 /**
@@ -53,13 +55,16 @@ class BadArgumentTest {
 	}
 
 	@Test
-	void registerFieldsGiveReadableReasons() {
+	void registerFieldsGiveCodesAndFieldKeys() {
+		// 0084-DEF: registration fields refuse with a code and values (see RegisterTest).
 		Map<String, Object> args = new HashMap<>();
 		args.put("phone", null);
 		args.put("email", 123);
-		assertEquals("null argument 'phone'", rejected(() -> new Field("phone", args)).getMessage());
-		assertEquals("argument 'email' must be a string, not an integer",
-				rejected(() -> new Field("email", args)).getMessage());
-		assertEquals("missing argument 'knownas'", rejected(() -> new Field("knownas", args)).getMessage());
+		assertEquals(RefusalReason.of("invalid", "phone"),
+				((RegistrationRefused) rejected(() -> new Field("phone", args))).getReason());
+		assertEquals(RefusalReason.of("invalid", "email"),
+				((RegistrationRefused) rejected(() -> new Field("email", args))).getReason());
+		assertEquals(RefusalReason.of("missing", "knownas"),
+				((RegistrationRefused) rejected(() -> new Field("knownas", args))).getReason());
 	}
 }

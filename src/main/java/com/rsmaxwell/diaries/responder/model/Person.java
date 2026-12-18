@@ -29,6 +29,8 @@ public class Person extends Base {
 	@Column(name = "username", unique = true)
 	private String username;
 
+	// 0084-DEF: never in toString (logs).
+	@ToString.Exclude
 	@NonNull
 	@Column(name = "passwordHash")
 	private String passwordHash;

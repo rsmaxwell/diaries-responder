@@ -8,9 +8,12 @@ import org.apache.commons.validator.routines.EmailValidator;
 
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber;
-import com.rsmaxwell.mqtt.rpc.common.Utilities;
-import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
+/**
+ * One text field of a registration request, checked in steps. Each refusal is a
+ * {@link RegistrationRefused} with a code and values (0084-DEF); the values are the field key and,
+ * where relevant, a limit — never the text entered.
+ */
 public class Field {
 
 	private static EmailValidator emailValidator = EmailValidator.getInstance();
@@ -20,61 +23,57 @@ public class Field {
 	private final String name;
 	private final String value;
 
-	public Field(String name, Map<String, Object> args) throws RpcStatusException {
+	public Field(String name, Map<String, Object> args) throws RegistrationRefused {
 		this.name = name;
-
-		try {
-			this.value = Utilities.getString(args, name);
-		} catch (Exception e) {
-			throw RpcStatusException.badRequest(e.getMessage());
+		if (args == null || !args.containsKey(name)) {
+			throw RegistrationRefused.refuse("missing", name);
 		}
+		if (!(args.get(name) instanceof String text)) {
+			throw RegistrationRefused.refuse("invalid", name);
+		}
+		this.value = text;
 	}
 
-	public Field min(int limit) throws RpcStatusException {
+	public Field min(int limit) throws RegistrationRefused {
 		if (value.length() < limit) {
-			throw RpcStatusException.badRequest(String.format("'%s' too short", name));
+			throw RegistrationRefused.refuse("tooShort", name, String.valueOf(limit));
 		}
 		return this;
 	}
 
-	public Field max(int limit) throws RpcStatusException {
+	public Field max(int limit) throws RegistrationRefused {
 		if (value.length() > limit) {
-			throw RpcStatusException.badRequest(String.format("'%s' too long", name));
+			throw RegistrationRefused.refuse("tooLong", name, String.valueOf(limit));
 		}
 		return this;
 	}
 
-	public Field pattern(String regex) throws RpcStatusException {
+	public Field pattern(String regex) throws RegistrationRefused {
 		Pattern pattern = Pattern.compile(regex);
 		Matcher matcher = pattern.matcher(value);
-
 		if (!matcher.matches()) {
-			throw RpcStatusException.badRequest(String.format("'%s' bad formatted incorrectly", name));
+			throw RegistrationRefused.refuse("badFormat", name);
 		}
 		return this;
 	}
 
-	public Field email() throws RpcStatusException {
-		boolean valid = emailValidator.isValid(value);
-		if (!valid) {
-			throw RpcStatusException.badRequest(String.format("'%s' bad format", name));
+	public Field email() throws RegistrationRefused {
+		if (!emailValidator.isValid(value)) {
+			throw RegistrationRefused.refuse("badEmail", name);
 		}
 		return this;
 	}
 
-	public Field phone() throws RpcStatusException {
+	public Field phone() throws RegistrationRefused {
 		PhoneNumber number;
-
 		try {
 			number = phoneNumberUtil.parse(value, defaultRegion);
 		} catch (Exception e) {
-			throw RpcStatusException.badRequest(String.format("'%s' bad format: %s", name, e.getMessage()));
+			throw RegistrationRefused.refuse("badPhone", name);
 		}
-
 		if (!phoneNumberUtil.isValidNumber(number)) {
-			throw RpcStatusException.badRequest(String.format("'%s' bad format", name));
+			throw RegistrationRefused.refuse("badPhone", name);
 		}
-
 		return this;
 	}
 

@@ -31,6 +31,8 @@ public class PersonDTO extends Base implements Jsonable {
 	private static final ObjectMapper objectMapper = new ObjectMapper();
 
 	private String username;
+	// 0084-DEF: never in toString (logs).
+	@ToString.Exclude
 	private String passwordHash;
 	private String firstName;
 	private String lastName;
