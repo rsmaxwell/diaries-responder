@@ -38,11 +38,10 @@
         <!--  catch all bind-parameter logging  -->
         <Logger name="org.hibernate.orm.jdbc.bind" level="${env:HIBERNATE_LOGLEVEL:-OFF}"/>
         
-        <!-- 0082-DEF (interim): the mqtt-rpc responder MessageHandler logs request and reply
-             payloads at INFO (sign-in passwords, access and refresh tokens) and MQTT properties
-             at DEBUG. Keep it at WARN, whatever "loglevel" says, until an mqtt-rpc release
-             that never logs payloads. Warnings and errors (disconnects, failures) still appear. -->
-        <Logger name="com.rsmaxwell.mqtt.rpc.responder.MessageHandler" level="WARN"/>
+        <!-- 0082-DEF: mqtt-rpc 0.0.10 never logs request or reply payloads; it writes one summary
+             line per request. Health checks (every 10 s) use their own log group: hold it at
+             WARN so successful checks are hidden and failed ones still appear. -->
+        <Logger name="com.rsmaxwell.mqtt.rpc.responder.group.healthCheck" level="WARN"/>
 
     </Loggers>
 </Configuration>

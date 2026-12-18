@@ -485,6 +485,7 @@ tasks.named('assemble') {
 
 tasks.named('test') {
     useJUnitPlatform()
+    testLogging { events "passed", "skipped", "failed" }
 }
 
 // Explicit offline-only, reviewed 0028 data migration. Never wired into responder startup.

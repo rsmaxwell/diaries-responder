@@ -31,6 +31,7 @@ public class ImageFragmentMessageHandler extends MessageHandler {
     @Override public void setContext(Object context) { super.setContext(context); this.context = context; }
 
     @Override public void messageArrived(String topic, MqttMessage message) throws Exception {
+        long startNanos = System.nanoTime();
         byte[] payload = message.getPayload();
         // Match the dependency's transport limit before attempting JSON decoding.
         if (payload == null || payload.length > 20 * 1024 * 1024) { super.messageArrived(topic,message); return; }
@@ -60,6 +61,17 @@ public class ImageFragmentMessageHandler extends MessageHandler {
         var properties = new MqttProperties(); properties.setCorrelationData(incoming.getCorrelationData());
         properties.getUserProperties().add(new UserProperty("status", getStatusAsJson(response.status())));
         var reply = new MqttMessage(mapper.writeValueAsBytes(response.payload())); reply.setProperties(properties); reply.setQos(1);
-        getPublisherClient().publish(incoming.getResponseTopic(),reply).waitForCompletion();
+        // 0082-DEF: these requests bypass the library dispatcher, so log their summary the same way.
+        RequestHandler handler = imageHandlers.get(request.function());
+        int outBytes = reply.getPayload() == null ? 0 : reply.getPayload().length;
+        try {
+            getPublisherClient().publish(incoming.getResponseTopic(),reply).waitForCompletion();
+        } catch (Exception publishFailure) {
+            logRequestSummary(request.function(), handler, request.args().keySet(), incoming.getResponseTopic(),
+                    incoming.getCorrelationData(), response, payload.length, outBytes, startNanos, false);
+            throw publishFailure;
+        }
+        logRequestSummary(request.function(), handler, request.args().keySet(), incoming.getResponseTopic(),
+                incoming.getCorrelationData(), response, payload.length, outBytes, startNanos, true);
     }
 }

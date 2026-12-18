@@ -22,6 +22,12 @@ public class Health extends RequestHandler {
 
 	private final DatabaseHealthProbe healthProbe;
 
+	/** 0082-DEF: health-check summaries go to their own logger, held at WARN in log4j2.xml. */
+	@Override
+	public String getLogGroup() {
+		return HEALTH_CHECK_GROUP;
+	}
+
 	public Health() {
 		this(null);
 	}
