@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import com.rsmaxwell.diaries.responder.health.DatabaseHealthProbe;
 import com.rsmaxwell.diaries.responder.health.JpaDatabaseHealthProbe;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
+import com.rsmaxwell.mqtt.rpc.common.Reasons;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Status;
 import com.rsmaxwell.mqtt.rpc.responder.RequestHandler;
@@ -49,7 +50,8 @@ public class Health extends RequestHandler {
 			return Response.success(UP_PAYLOAD);
 		} catch (Exception exception) {
 			log.debug("Database health probe failed: {}", exception.toString());
-			return Response.error(Status.INTERNAL_ERROR, "database health probe failed");
+			// 0088-FEAT: a fixed reason; the probe failure is logged here at DEBUG, never sent.
+			return Response.refusal(Status.INTERNAL_ERROR, Reasons.UNEXPECTED_ERROR);
 		}
 	}
 }

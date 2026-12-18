@@ -4,6 +4,7 @@ import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Image;
 import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 public class ResolvedFragmentState {
 	private final Fragment fragment;
@@ -16,26 +17,26 @@ public class ResolvedFragmentState {
 
 	public Image getImage() { return fragment.getImage(); }
 
-	/** Writer validation; readers may expose incomplete legacy state for repair. */
+	/**
+	 * Writer validation; readers may expose incomplete legacy state for repair. Refusals are 400
+	 * {@link RpcStatusException}s with reason codes (0088-FEAT).
+	 */
 	public void validateForWrite() {
 		if (fragment.getType() == FragmentType.IMAGE) {
 			if (fragment.getImageId() != null && getImage() == null)
-				throw new IllegalArgumentException("Fragment Image reference is unresolved");
+				throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, String.valueOf(fragment.getImageId()));
 		} else if (fragment.getType() == FragmentType.TEXT) {
-			if (fragment.getImageLinkUrl() != null) throw new IllegalArgumentException("MARQUEE fragment cannot have a link");
-			if (fragment.getImageId() != null) throw new IllegalArgumentException("MARQUEE fragment cannot reference an Image");
+			if (fragment.getImageLinkUrl() != null) throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
+			if (fragment.getImageId() != null) throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
 		} else {
-			throw new IllegalArgumentException("Fragment type is required for writes");
+			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID);
 		}
 		if (fragment.getImageLinkUrl() != null) {
-			try { ImageLinkWritePolicy.validate(fragment.getImageLinkUrl()); }
-			catch (com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException invalid) {
-				throw new IllegalArgumentException("Invalid image link URL", invalid);
-			}
+			ImageLinkWritePolicy.validate(fragment.getImageLinkUrl());
 		}
 		if (marquee != null && (marquee.getFragment() != fragment
 				|| fragment.getPageId() == null || fragment.getPage() == null))
-			throw new IllegalArgumentException("Marquee must belong to the same Fragment and Page");
+			throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 	}
 
 	public Fragment getFragment() {

@@ -197,7 +197,7 @@ public class DiaryContext {
 		com.rsmaxwell.diaries.responder.model.FragmentOwnership.requireValid(
 				fragment.getPlacement(), fragment.getPageId(), fragment.getDiaryId(), fragment.getYear(), fragment.getMonth(), fragment.getDay(), null);
 		if (fragment.getType() != FragmentType.TEXT && fragment.getType() != FragmentType.IMAGE)
-			throw new IllegalArgumentException("Annual Fragment type must be TEXT or IMAGE");
+			throw com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.badRequest(DiariesReasons.ANNUAL_FRAGMENT_TYPE);
 		Fragment candidate = copyFragment(fragment);
 		FragmentCreationResult persisted = inOwnedTransaction(() -> {
 			if (candidate.getType() == FragmentType.IMAGE)

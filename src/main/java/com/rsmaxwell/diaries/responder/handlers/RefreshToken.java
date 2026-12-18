@@ -15,6 +15,7 @@ import com.rsmaxwell.diaries.responder.model.UserStatus;
 import com.rsmaxwell.diaries.responder.repository.PersonRepository;
 import com.rsmaxwell.diaries.responder.response.RefreshTokenReply;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -39,33 +40,34 @@ public class RefreshToken extends RequestHandler {
 
 		String sessionId = (String) claims.get("sessionId");
 		if (sessionId == null) {
-			throw RpcStatusException.internalError("RefreshToken did not contain the sessionId");
+			throw RpcStatusException.internalError(DiariesReasons.SESSION_INVALID);
 		}
 
 		Object userIdClaim = claims.get("userId");
 		if (!(userIdClaim instanceof Number)) {
-			throw RpcStatusException.internalError("RefreshToken did not contain a numeric userId");
+			throw RpcStatusException.internalError(DiariesReasons.SESSION_INVALID);
 		}
 		Long id = ((Number) userIdClaim).longValue();
 
 		PersonRepository personRepository = context.getPersonRepository();
 		Optional<PersonDTO> optional = personRepository.findById(id);
 		if (optional.isEmpty()) {
-			throw RpcStatusException.internalError("userId '" + id + "' not found");
+			log.info("RefreshToken: userId {} not found", id);
+			throw RpcStatusException.internalError(DiariesReasons.SESSION_INVALID);
 		}
 
 		PersonDTO person = optional.get();
 
 		if (person.getStatus() == null) {
-			throw RpcStatusException.forbidden("account status not set");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NOT_SET_UP);
 		}
 
 		if (person.getStatus() != UserStatus.ACTIVE) {
-			throw RpcStatusException.forbidden("account not active");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NOT_ACTIVE);
 		}
 
 		if (person.getRole() == null) {
-			throw RpcStatusException.forbidden("account has no role assigned");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NO_ROLE);
 		}
 
 		String username = person.getUsername();

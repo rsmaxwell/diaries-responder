@@ -25,7 +25,7 @@ public final class FragmentLocking {
 		if ((fragment.getType() != null && fragment.getType() != FragmentType.TEXT
 				&& fragment.getType() != FragmentType.IMAGE)
 				|| (fragment.getType() != FragmentType.IMAGE && fragment.getImageId() != null))
-			throw RpcStatusException.badRequest("Marquee requires an IMAGE or MARQUEE-compatible Fragment");
+			throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_FRAGMENT_TYPE);
 	}
 
 	public static void requireLockedByCaller(Fragment fragment, Claims claims) throws Exception {
@@ -35,11 +35,11 @@ public final class FragmentLocking {
 		LockInfo lock = fragment.getLock();
 
 		if (lock == null || !lock.isLocked()) {
-			throw RpcStatusException.badRequest("Fragment is not locked");
+			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_LOCKED);
 		}
 
 		if (!lock.isLockedBy(userId, sessionId)) {
-			throw RpcStatusException.conflict("Fragment is locked by another session");
+			throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_LOCKED_ELSEWHERE);
 		}
 	}
 
@@ -54,7 +54,7 @@ public final class FragmentLocking {
 		}
 
 		if (!lock.isLockedBy(userId, sessionId)) {
-			throw RpcStatusException.conflict("Fragment is locked by another user.");
+			throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_LOCKED);
 		}
 	}
 

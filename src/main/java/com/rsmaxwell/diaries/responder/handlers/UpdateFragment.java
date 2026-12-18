@@ -20,6 +20,7 @@ import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
@@ -75,7 +76,7 @@ public class UpdateFragment extends RequestHandler {
 			// Serialize the version/owner check with other writes to this Fragment.
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", id).getResultList().isEmpty())
-				throw RpcStatusException.badRequest("Fragment not found");
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(id));
 
 			// (1) load original from DB (includes current lock state)
 			originalFragment = context.inflateFragment(id);
@@ -113,7 +114,8 @@ public class UpdateFragment extends RequestHandler {
                     incomingFragment.getDiaryId(), incomingFragment.getYear(),
                     incomingFragment.getMonth(), incomingFragment.getDay(), null);
             } catch (IllegalArgumentException invalid) {
-                throw RpcStatusException.badRequest(invalid.getMessage());
+                log.info("UpdateFragment: invalid ownership: {}", invalid.getMessage());
+                throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID);
             }
 			incomingFragment.checkAndIncrementVersion(originalFragment);
 			// Preserve the loaded Image reference when imageId was omitted.
@@ -129,7 +131,7 @@ public class UpdateFragment extends RequestHandler {
 			// (6) save to database
 			int count = fragmentRepository.update(incomingFragment);
 			if (count != 1) {
-				throw RpcStatusException.conflict("Fragment changed during update");
+				throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(id));
 			}
 
 			// Normalise every affected date in the same transaction. This covers both a
@@ -186,52 +188,52 @@ public class UpdateFragment extends RequestHandler {
 	}
 	static void requireUnchangedIdentity(Map<String, Object> args, Fragment original) throws RpcStatusException {
 		if (args.containsKey("pageId")) {
-			Long pageId = args.get("pageId") == null ? null : positiveImageOrPageId(args.get("pageId"));
+			Long pageId = args.get("pageId") == null ? null : positiveImageOrPageId("pageId", args.get("pageId"));
 			if (!Objects.equals(pageId, original.getPageId()))
-				throw RpcStatusException.badRequest("Fragment Page cannot be changed");
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "page");
 		}
         if (args.containsKey("diaryId")) {
-            Long diaryId = args.get("diaryId") == null ? null : positiveImageOrPageId(args.get("diaryId"));
+            Long diaryId = args.get("diaryId") == null ? null : positiveImageOrPageId("diaryId", args.get("diaryId"));
             if (!Objects.equals(diaryId, original.getDiaryId()))
-                throw RpcStatusException.badRequest("Fragment Diary cannot be changed");
+                throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "diary");
         }
         if (args.containsKey("placement") && !Objects.equals(args.get("placement"),
                 original.getPlacement() == null ? null : original.getPlacement().name()))
-            throw RpcStatusException.badRequest("Fragment placement cannot be changed by updateFragment");
+            throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "placement");
         if (original.getPlacement() != null && original.getPlacement() != com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED
                 && args.containsKey("year") && !Objects.equals(
                     args.get("year") == null ? null : Integer.valueOf(args.get("year").toString()), original.getYear()))
-            throw RpcStatusException.badRequest("Annual Fragment year cannot be changed by updateFragment");
+            throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "year");
 		if (args.containsKey("marqueeId"))
-			throw RpcStatusException.badRequest("Fragment Marquee identity cannot be changed via updateFragment");
+			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "marquee");
 		if (args.containsKey("type") && !Objects.equals(args.get("type"),
 				original.getType() == null ? null : original.getType().name()))
-			throw RpcStatusException.badRequest("Fragment type cannot be changed");
+			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "type");
 	}
 
 	static void applyImageSelection(DiaryContext context, Map<String, Object> args, Fragment fragment) throws Exception {
 		if (fragment.getType() != FragmentType.IMAGE) {
 			if (args.get("imageId") != null || fragment.getImageId() != null)
-				throw RpcStatusException.badRequest("Only IMAGE Fragments can reference an Image");
+				throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
 			return;
 		}
 		if (!args.containsKey("imageId")) return; // Preserve the persisted id, including during text-only edits.
-		Long imageId = args.get("imageId") == null ? null : positiveImageOrPageId(args.get("imageId"));
+		Long imageId = args.get("imageId") == null ? null : positiveImageOrPageId("imageId", args.get("imageId"));
 		try {
 			fragment.setImage(context.lockImageForFragmentWrite(imageId));
 		} catch (IllegalArgumentException missing) {
-			throw RpcStatusException.badRequest("Image reference could not be resolved");
+			throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, String.valueOf(imageId));
 		}
 	}
 
-	private static Long positiveImageOrPageId(Object value) throws RpcStatusException {
+	private static Long positiveImageOrPageId(String name, Object value) throws RpcStatusException {
 		try {
 			if (!(value instanceof Number) && !(value instanceof String)) throw new IllegalArgumentException();
 			long id = new BigDecimal(value.toString()).longValueExact();
 			if (id <= 0) throw new IllegalArgumentException();
 			return id;
 		} catch (IllegalArgumentException | ArithmeticException invalid) {
-			throw RpcStatusException.badRequest("Image/Page id must be a positive integer");
+			throw RpcStatusException.badRequest(DiariesReasons.ID_INVALID, name);
 		}
 	}
 

@@ -38,7 +38,7 @@ class ResolvedFragmentStateTest {
             // Resolution itself tolerates legacy/incomplete state; only writes reject it.
             assertSame(fragment, state.getFragment()); assertSame(marquee, state.getMarquee());
             if (c.valid()) assertDoesNotThrow(state::validateForWrite);
-            else assertThrows(IllegalArgumentException.class, state::validateForWrite);
+            else assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
             assertEquals(c.reference().equals("none") ? null : 91L, fragment.getImageId());
             assertEquals(c.type(), fragment.getType());
         }));

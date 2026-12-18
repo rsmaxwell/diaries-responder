@@ -16,6 +16,7 @@ import com.rsmaxwell.diaries.responder.model.UserStatus;
 import com.rsmaxwell.diaries.responder.repository.PersonRepository;
 import com.rsmaxwell.diaries.responder.response.SigninReply;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Utilities;
@@ -43,34 +44,34 @@ public class Signin extends RequestHandler {
 		Optional<PersonDTO> optional = personRepository.findByUsername(incomingUsername);
 
 		if (optional.isEmpty()) {
-			throw RpcStatusException.badRequest("bad username or password");
+			throw RpcStatusException.badRequest(DiariesReasons.BAD_CREDENTIALS);
 		}
 
 		PersonDTO person = optional.get();
 
 		boolean ok = BCrypt.checkpw(incomingPassword, person.getPasswordHash());
 		if (!ok) {
-			throw RpcStatusException.badRequest("bad username or password");
+			throw RpcStatusException.badRequest(DiariesReasons.BAD_CREDENTIALS);
 		}
 
 		if (person.getStatus() == null) {
-			throw RpcStatusException.forbidden("account status not set");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NOT_SET_UP);
 		}
 
 		if (person.getStatus() == UserStatus.PENDING) {
-			throw RpcStatusException.forbidden("account pending approval");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_PENDING);
 		}
 
 		if (person.getStatus() == UserStatus.DISABLED) {
-			throw RpcStatusException.forbidden("account disabled");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_DISABLED);
 		}
 
 		if (person.getStatus() != UserStatus.ACTIVE) {
-			throw RpcStatusException.forbidden("account not active");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NOT_ACTIVE);
 		}
 
 		if (person.getRole() == null) {
-			throw RpcStatusException.forbidden("account has no role assigned");
+			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NO_ROLE);
 		}
 
 		Long id = person.getId();

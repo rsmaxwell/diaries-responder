@@ -8,11 +8,13 @@ import org.apache.commons.validator.routines.EmailValidator;
 
 import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.Phonenumber.PhoneNumber;
+import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 /**
- * One text field of a registration request, checked in steps. Each refusal is a
- * {@link RegistrationRefused} with a code and values (0084-DEF); the values are the field key and,
- * where relevant, a limit — never the text entered.
+ * One text field of a registration request, checked in steps. Each refusal is a 400
+ * {@link RpcStatusException} with a reason code and values (0084-DEF, 0088-FEAT: the {@code field...}
+ * codes of {@link DiariesReasons}); the values are the field key and, where relevant, a limit —
+ * never the text entered.
  */
 public class Field {
 
@@ -23,56 +25,56 @@ public class Field {
 	private final String name;
 	private final String value;
 
-	public Field(String name, Map<String, Object> args) throws RegistrationRefused {
+	public Field(String name, Map<String, Object> args) {
 		this.name = name;
 		if (args == null || !args.containsKey(name)) {
-			throw RegistrationRefused.refuse("missing", name);
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_MISSING, name);
 		}
 		if (!(args.get(name) instanceof String text)) {
-			throw RegistrationRefused.refuse("invalid", name);
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_INVALID, name);
 		}
 		this.value = text;
 	}
 
-	public Field min(int limit) throws RegistrationRefused {
+	public Field min(int limit) {
 		if (value.length() < limit) {
-			throw RegistrationRefused.refuse("tooShort", name, String.valueOf(limit));
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_TOO_SHORT, name, String.valueOf(limit));
 		}
 		return this;
 	}
 
-	public Field max(int limit) throws RegistrationRefused {
+	public Field max(int limit) {
 		if (value.length() > limit) {
-			throw RegistrationRefused.refuse("tooLong", name, String.valueOf(limit));
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_TOO_LONG, name, String.valueOf(limit));
 		}
 		return this;
 	}
 
-	public Field pattern(String regex) throws RegistrationRefused {
+	public Field pattern(String regex) {
 		Pattern pattern = Pattern.compile(regex);
 		Matcher matcher = pattern.matcher(value);
 		if (!matcher.matches()) {
-			throw RegistrationRefused.refuse("badFormat", name);
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_BAD_FORMAT, name);
 		}
 		return this;
 	}
 
-	public Field email() throws RegistrationRefused {
+	public Field email() {
 		if (!emailValidator.isValid(value)) {
-			throw RegistrationRefused.refuse("badEmail", name);
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_BAD_EMAIL, name);
 		}
 		return this;
 	}
 
-	public Field phone() throws RegistrationRefused {
+	public Field phone() {
 		PhoneNumber number;
 		try {
 			number = phoneNumberUtil.parse(value, defaultRegion);
 		} catch (Exception e) {
-			throw RegistrationRefused.refuse("badPhone", name);
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_BAD_PHONE, name);
 		}
 		if (!phoneNumberUtil.isValidNumber(number)) {
-			throw RegistrationRefused.refuse("badPhone", name);
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_BAD_PHONE, name);
 		}
 		return this;
 	}

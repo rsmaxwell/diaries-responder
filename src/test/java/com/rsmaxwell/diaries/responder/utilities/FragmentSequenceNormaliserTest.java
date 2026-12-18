@@ -205,7 +205,7 @@ class FragmentSequenceNormaliserTest {
 	@Test
 	void annualNormalisationRejectsDatedPlacement() {
 		var repository = new RecordingFragmentRepository(List.of());
-		assertThrows(IllegalArgumentException.class, () ->
+		assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, () ->
 			FragmentSequenceNormaliser.normaliseAnnual(repository, 1832, FragmentPlacement.DATED));
 	}
 

@@ -15,6 +15,7 @@ import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
@@ -58,7 +59,7 @@ public class LockFragment extends RequestHandler {
 			Long id = Utilities.getLong(args, "id");
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", id).getResultList().isEmpty())
-				throw RpcStatusException.badRequest("Fragment not found");
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(id));
 			fragment = context.inflateFragment(id);
 
 			// get the fields needed to make the lock
@@ -81,8 +82,7 @@ public class LockFragment extends RequestHandler {
 			            context.getConfig().getFragmentLockTtl());
 
 			    if (!lockedByMe && !stale) {
-			        throw RpcStatusException.conflict(
-			                "Fragment is locked by another user.");
+			        throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_LOCKED);
 			    }
 
 			    if (stale) {

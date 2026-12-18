@@ -732,7 +732,7 @@ class ImageWiringIntegrationTest {
                     var attachingContext = Responder.createContext(config, factory, attachingEm);
                     var pending = Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(deleteFirst)
                             .year(2092).month(3).day(9).sequence(BigDecimal.ONE).text("Must fail").build();
-                    return assertThrows(IllegalArgumentException.class, () -> attachingContext.saveImageFragment(pending));
+                    return assertThrows(RuntimeException.class, () -> attachingContext.saveImageFragment(pending));
                 }
             });
             awaitStep9ImageLockWait(); releaseDelete.countDown();
@@ -1231,17 +1231,17 @@ class ImageWiringIntegrationTest {
 			assertNull(resolved.getMarquee());
 			assertTrue(context.loadFromDatabase().containsKey("diaries/fragments/" + empty.getFragment().getId()));
 			candidate.setPersistedImageId(Long.MAX_VALUE);
-			assertThrows(IllegalArgumentException.class, () -> context.saveImageFragment(candidate));
+			assertThrows(RuntimeException.class, () -> context.saveImageFragment(candidate));
 			assertFalse(em.getTransaction().isActive());
 			candidate.setImage(null);
 			candidate.setType(FragmentType.TEXT);
-			assertThrows(IllegalArgumentException.class, () -> context.saveImageFragment(candidate));
+			assertThrows(RuntimeException.class, () -> context.saveImageFragment(candidate));
 			var marquee = com.rsmaxwell.diaries.responder.model.Marquee.builder().version(0L)
 					.fragment(candidate).x(1d).y(2d).width(40d).height(50d).build();
 			candidate.setImage(image);
-			assertThrows(IllegalArgumentException.class, () -> context.saveMarqueeFragment(candidate, marquee));
+			assertThrows(RuntimeException.class, () -> context.saveMarqueeFragment(candidate, marquee));
 			candidate.setImage(null);
-			assertThrows(IllegalArgumentException.class, () -> context.saveMarqueeFragment(candidate, null));
+			assertThrows(RuntimeException.class, () -> context.saveMarqueeFragment(candidate, null));
 			// Force failure after Fragment INSERT, proving both writes share a transaction.
 			context.setMarqueeRepository((com.rsmaxwell.diaries.responder.repository.MarqueeRepository)
 					java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -1547,7 +1547,7 @@ class ImageWiringIntegrationTest {
             args.put("name","recover.webp");
             var failure=assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
                 ()->handler.handleRequest(uploadContext,args,properties));
-            assertEquals(500,failure.getStatus().code()); assertTrue(failure.getMessage().contains("committed"));
+            assertEquals(500,failure.getStatus().code()); assertEquals("imagePublishFailed",failure.getReason());
             assertEquals(2,context.getImageRepository().count());
             assertArrayEquals(bytes,java.nio.file.Files.readAllBytes(root.resolve("files/recover.webp")));
             Image recover=new Image(context.getImageRepository().findByRelativePath("recover.webp").orElseThrow());

@@ -99,7 +99,7 @@ class AddImageFragmentTest {
     @Test void publicationFailureReportsCommittedIdentity() {
         publishFailure=true;
         var error=assertThrows(RpcStatusException.class,()->new AddImageFragment().handleRequest(context,args(),auth("EDITOR","ACTIVE",5)));
-        assertEquals(500,error.getStatus().code());assertTrue(error.getMessage().contains("123"));assertTrue(committed);
+        assertEquals(500,error.getStatus().code());assertEquals("fragmentPublishFailed",error.getReason());assertTrue(error.getValues().contains("123"));assertTrue(committed);
     }
     class RecordingClient extends MqttAsyncClient {
         RecordingClient() throws Exception { super("tcp://localhost:1883","add-image-test",new MemoryPersistence()); }

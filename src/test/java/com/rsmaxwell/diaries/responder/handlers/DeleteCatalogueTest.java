@@ -38,7 +38,7 @@ class DeleteCatalogueTest {
     void conflict(String subdir,String name) {
         var failure=assertThrows(RpcStatusException.class,()->handler().handleRequest(context,Map.of("subdir",subdir,"name",name),editor));
         assertEquals(409,failure.getStatus().code()); assertFalse(failure.getMessage().contains(root.toString()));
-        assertTrue(failure.getMessage().contains("Image catalogue protects path:"));
+        assertEquals("pathProtected", failure.getReason());
     }
     @Test void protectsFilesAndParentsIncludingMissingBytesAndAliases() throws Exception {
         owned.add("maps/caf\u00e9 50%_!.png");

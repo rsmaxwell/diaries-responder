@@ -131,7 +131,7 @@ class ResponderHealthCheckTest {
 	@Test
 	void nonSuccessRpcStatusReturnsFailure() {
 		FakeClient client = validClient();
-		client.response = Response.error(Status.INTERNAL_ERROR, "database health probe failed");
+		client.response = Response.refusal(Status.INTERNAL_ERROR, "unexpectedError");
 
 		Result result = execute(client);
 

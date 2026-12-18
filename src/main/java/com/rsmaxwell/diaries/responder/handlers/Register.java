@@ -16,12 +16,12 @@ import com.rsmaxwell.diaries.responder.model.Person;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.model.UserStatus;
 import com.rsmaxwell.diaries.responder.repository.PersonRepository;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.Field;
-import com.rsmaxwell.diaries.responder.utilities.RefusalReason;
-import com.rsmaxwell.diaries.responder.utilities.RegistrationRefused;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Status;
+import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 import com.rsmaxwell.mqtt.rpc.responder.RequestHandler;
 
 import jakarta.persistence.EntityManager;
@@ -43,14 +43,14 @@ public class Register extends RequestHandler {
 		Person person;
 		try {
 			person = validate(personRepository, args);
-		} catch (RegistrationRefused refused) {
-			// 0084-DEF: the reply carries a code and values for the Editor to word.
-			log.info("Register: refused: {} {}", refused.getReason().code(), refused.getReason().values());
-			return Response.status(refused.getStatus(), refused.getReason());
+		} catch (RpcStatusException refused) {
+			// 0084-DEF, 0088-FEAT: the reply's status carries a code and values for the Editor to word.
+			log.info("Register: refused: {} {}", refused.getReason(), refused.getValues());
+			return Response.status(refused.getStatus(), null);
 		} catch (Exception e) {
 			// 0084-DEF (F4): for example the username lookup failed; detail logged, never sent.
 			log.error("Register: could not check the new registration", e);
-			return Response.status(Status.INTERNAL_ERROR, RefusalReason.of("registrationFailed"));
+			return Response.refusal(Status.INTERNAL_ERROR, DiariesReasons.REGISTRATION_FAILED);
 		}
 
 		EntityManager entityManager = context.getEntityManager();
@@ -75,7 +75,7 @@ public class Register extends RequestHandler {
 			if (tx != null && tx.isActive()) {
 				tx.rollback();
 			}
-			return Response.status(Status.INTERNAL_ERROR, RefusalReason.of("registrationFailed"));
+			return Response.refusal(Status.INTERNAL_ERROR, DiariesReasons.REGISTRATION_FAILED);
 		}
 	}
 
@@ -91,7 +91,7 @@ public class Register extends RequestHandler {
 
 		Optional<PersonDTO> optional = personRepository.findByUsername(username);
 		if (optional.isPresent()) {
-			throw RegistrationRefused.refuse("alreadyRegistered");
+			throw RpcStatusException.badRequest(DiariesReasons.ALREADY_REGISTERED);
 		}
 
 		String passwordHash = BCrypt.hashpw(password, BCrypt.gensalt());
@@ -100,7 +100,7 @@ public class Register extends RequestHandler {
 		try {
 			phoneNumber = phoneNumberUtil.parse(phone, defaultRegion);
 		} catch (Exception e) {
-			throw RegistrationRefused.refuse("badPhone", "phone");
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_BAD_PHONE, "phone");
 		}
 		int countryCode = phoneNumber.getCountryCode();
 		long nationalNumber = phoneNumber.getNationalNumber();

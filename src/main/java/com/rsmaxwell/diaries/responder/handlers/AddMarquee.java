@@ -14,6 +14,7 @@ import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
 import com.rsmaxwell.mqtt.rpc.common.Response;
@@ -43,7 +44,7 @@ public class AddMarquee extends RequestHandler {
         Double width = Math.max(Utilities.getDouble(args, "width"), MIN_MARQUEE_SIZE);
         Double height = Math.max(Utilities.getDouble(args, "height"), MIN_MARQUEE_SIZE);
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(width) || !Double.isFinite(height))
-            throw RpcStatusException.badRequest("Invalid Marquee geometry");
+            throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_GEOMETRY_INVALID);
 
         EntityManager em = context.getEntityManager();
         EntityTransaction tx = em.getTransaction();
@@ -56,24 +57,24 @@ public class AddMarquee extends RequestHandler {
             // Prevent concurrent attach/delete/version updates bypassing uniqueness checks.
             if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
                     .setParameter("id", fragmentId).getResultList().isEmpty())
-                throw RpcStatusException.badRequest("Fragment not found");
+                throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(fragmentId));
             fragment = context.inflateFragment(fragmentId);
             page = context.inflatePage(pageId);
             FragmentLocking.requireMarqueeCompatible(fragment);
             if (context.getMarqueeRepository().findByFragment(fragment).isPresent())
-                throw RpcStatusException.conflict("Fragment already has a Marquee");
+                throw RpcStatusException.conflict(DiariesReasons.MARQUEE_EXISTS, String.valueOf(fragmentId));
             if (fragment.getPageId() != null && !fragment.getPageId().equals(pageId))
-                throw RpcStatusException.badRequest("Marquee and Fragment must belong to the same Page");
+                throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 
             if (fragment.getType() == FragmentType.IMAGE) {
                 FragmentLocking.requireLockedByCaller(fragment, claims);
                 if (!args.containsKey("fragmentVersion") ||
                         !fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
-                    throw RpcStatusException.conflict("IMAGE Fragment version changed before Marquee attach");
+                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(fragmentId));
             } else if (args.containsKey("fragmentVersion")) {
                 // Optional old-type version check: no change to legacy callers that omit it.
                 if (!fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
-                    throw RpcStatusException.conflict("Fragment version changed before Marquee attach");
+                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(fragmentId));
             }
             savedMarquee = Marquee.builder().fragment(fragment)
                     .x(x).y(y).width(width).height(height).version(0L).build();
@@ -88,14 +89,14 @@ public class AddMarquee extends RequestHandler {
                 fragment.setLock(null);
             }
             if (context.getFragmentRepository().update(fragment) != 1)
-                throw RpcStatusException.conflict("Fragment changed before Marquee attach");
+                throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(fragmentId));
             Long marqueeId = context.getMarqueeRepository().save(savedMarquee);
             savedMarquee.setId(marqueeId);
             tx.commit();
         } catch (Exception failure) {
             if (tx.isActive()) tx.rollback();
             if (failure instanceof RpcStatusException status) throw status;
-            throw RpcStatusException.internalError("Unable to add Marquee");
+            throw RpcStatusException.unexpected(failure);
         }
 
         // Publish both objects only after commit.

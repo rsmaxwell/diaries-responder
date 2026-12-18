@@ -20,6 +20,7 @@ import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentCreationResult;
 import com.rsmaxwell.diaries.responder.utilities.FragmentSequenceNormaliser;
@@ -104,9 +105,12 @@ public class AddFragment extends RequestHandler {
 					.build();
 			//@formatter:on
 
+		} catch (RpcStatusException e) {
+			throw e;
 		} catch (Exception e) {
-			log.info("AddFragment.handleRequest: bad args: {}", mapper.writeValueAsString(args));
-			throw RpcStatusException.badRequest(e.getMessage());
+			// 0088-FEAT: a fixed reason; the cause is logged here, never sent.
+			log.info("AddFragment.handleRequest: bad args: {}", mapper.writeValueAsString(args), e);
+			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID);
 		}
 
 		// Create the Fragment + Marquee and close the affected date chronology in one
@@ -118,7 +122,7 @@ public class AddFragment extends RequestHandler {
 		} catch (RpcStatusException e) {
 			throw e;
 		} catch (Exception e) {
-			throw RpcStatusException.internalError(e.getMessage());
+			throw RpcStatusException.unexpected(e);
 		}
 
 		Fragment savedFragment = creation.getFragment();

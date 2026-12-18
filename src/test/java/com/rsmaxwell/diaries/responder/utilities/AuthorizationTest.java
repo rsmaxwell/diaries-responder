@@ -85,17 +85,17 @@ class AuthorizationTest {
 
 		RpcStatusException missing = assertThrows(RpcStatusException.class,
 				() -> Authorization.checkToken(context, "access", null));
-		assertEquals(Status.UNAUTHORIZED.code(), missing.getStatus().code());
+		assertEquals(Status.UNAUTHORIZED, missing.getStatus().code());
 
 		String expired = Authorization.getToken(SECRET, "access", -1, ChronoUnit.SECONDS);
 		RpcStatusException expiredError = assertThrows(RpcStatusException.class,
 				() -> Authorization.checkToken(context, "access", expired));
-		assertEquals(Status.UNAUTHORIZED.code(), expiredError.getStatus().code());
+		assertEquals(Status.UNAUTHORIZED, expiredError.getStatus().code());
 
 		String refresh = Authorization.getToken(SECRET, "refresh", 60, ChronoUnit.SECONDS);
 		RpcStatusException wrongSubject = assertThrows(RpcStatusException.class,
 				() -> Authorization.checkToken(context, "access", refresh));
-		assertEquals(Status.UNAUTHORIZED.code(), wrongSubject.getStatus().code());
+		assertEquals(Status.UNAUTHORIZED, wrongSubject.getStatus().code());
 	}
 
 	@Test
@@ -108,7 +108,7 @@ class AuthorizationTest {
 				Map.of("status", "DISABLED"))) {
 			RpcStatusException error = assertThrows(RpcStatusException.class,
 					() -> Authorization.checkActive(claims(claimValues)));
-			assertEquals(Status.UNAUTHORIZED.code(), error.getStatus().code());
+			assertEquals(Status.UNAUTHORIZED, error.getStatus().code());
 		}
 	}
 
@@ -122,7 +122,7 @@ class AuthorizationTest {
 		} else {
 			RpcStatusException error = assertThrows(RpcStatusException.class,
 					() -> Authorization.checkRoleAtLeast(claims, required));
-			assertEquals(Status.UNAUTHORIZED.code(), error.getStatus().code());
+			assertEquals(Status.UNAUTHORIZED, error.getStatus().code());
 		}
 	}
 

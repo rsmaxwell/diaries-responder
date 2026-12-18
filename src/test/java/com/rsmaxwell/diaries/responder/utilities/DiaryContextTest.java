@@ -105,7 +105,7 @@ class DiaryContextTest {
 		var state = context.resolveFragmentState(context.inflateFragment(dto));
 		assertEquals(91L, state.getFragment().getImageId());
 		org.junit.jupiter.api.Assertions.assertNull(state.getImage());
-		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
+		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
 		assertTrue(context.loadFromDatabase().containsKey("diaries/fragments/41"));
 	}
 
@@ -149,7 +149,7 @@ class DiaryContextTest {
 		fragment.setType(FragmentType.TEXT);
 		state.validateForWrite();
 		fragment.setPersistedImageId(91L);
-		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
+		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
 		fragment.setImage(null);
 		var otherPage = new com.rsmaxwell.diaries.responder.model.Page();
 		otherPage.setId(11L);
@@ -160,9 +160,9 @@ class DiaryContextTest {
 		fragment.setPage(page);
 		assertSame(page, marquee.getPage());
 		marquee.setFragment(new com.rsmaxwell.diaries.responder.model.Fragment());
-		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
+		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
 		fragment.setType(null);
-		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, state::validateForWrite);
+		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
 	}
 
 

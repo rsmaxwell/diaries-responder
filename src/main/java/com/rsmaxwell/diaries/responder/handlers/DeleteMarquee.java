@@ -17,6 +17,7 @@ import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.MarqueeRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
 import com.rsmaxwell.mqtt.rpc.common.Response;
@@ -60,22 +61,22 @@ public class DeleteMarquee extends RequestHandler {
 			Long fragmentId = ownerHint.getFragment().getId();
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", fragmentId).getResultList().isEmpty())
-				throw RpcStatusException.badRequest("Fragment not found");
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(fragmentId));
 			marquee = context.inflateMarquee(id);
 			fragment = marquee.getFragment();
 			FragmentLocking.requireMarqueeCompatible(fragment);
 			if (fragment.getType() == com.rsmaxwell.diaries.responder.model.FragmentType.IMAGE) {
 				if (!args.containsKey("version") || !marquee.getVersion().equals(Utilities.getLong(args, "version")))
-					throw RpcStatusException.conflict("IMAGE Marquee version changed before deletion");
+					throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(fragment.getId()));
 			} else if (args.containsKey("version") && !marquee.getVersion().equals(Utilities.getLong(args, "version")))
-				throw RpcStatusException.conflict("Marquee version changed before deletion");
+				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(fragment.getId()));
 			if (fragment.getPageId() == null || marquee.getPage() == null
 					|| !fragment.getPageId().equals(marquee.getPage().getId()))
-				throw RpcStatusException.badRequest("Marquee and Fragment Page mismatch");
+				throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 
 			FragmentLocking.requireLockedByCaller(fragment, claims);
 			int marqueeCount = marqueeRepository.delete(marquee);
-			if (marqueeCount != 1) throw RpcStatusException.conflict("Marquee changed during deletion");
+			if (marqueeCount != 1) throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(fragment.getId()));
 
 			FragmentLocking.clearLockInCurrentTransaction(context, fragment);
 

@@ -36,6 +36,7 @@ import com.rsmaxwell.diaries.responder.dto.ImagePublishDTO;
 import com.rsmaxwell.diaries.responder.dto.ListFilesResponse;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ImageItem;
 import com.rsmaxwell.mqtt.rpc.common.Response;
@@ -85,7 +86,7 @@ public class ListFiles extends RequestHandler {
         var paths = new com.rsmaxwell.diaries.responder.utilities.ImagePathPolicy(filesDir);
         Path targetDir;
         try { targetDir = paths.resolveDirectory(subdir); }
-        catch (IOException | IllegalArgumentException failure) { throw RpcStatusException.badRequest("Invalid subdir."); }
+        catch (IOException | IllegalArgumentException failure) { throw RpcStatusException.badRequest(DiariesReasons.PATH_INVALID, subdir); }
 
 		// --- ListFiles ---
 		final Set<String> allowedExt = Set.of(".png", ".jpg", ".jpeg", ".gif", ".webp");

@@ -19,6 +19,7 @@ import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.diaries.responder.repository.MarqueeRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentSequenceNormaliser;
 import com.rsmaxwell.mqtt.rpc.common.Response;
@@ -63,14 +64,14 @@ public class DeleteFragment extends RequestHandler {
 			Long id = Utilities.getLong(args, "id");
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", id).getResultList().isEmpty())
-				throw RpcStatusException.badRequest("Fragment not found");
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(id));
 			var state = context.resolveFragmentState(context.inflateFragment(id));
 			fragment = state.getFragment();
 			marquee = state.getMarquee();
 			if (marquee != null && marqueeRepository.delete(marquee) != 1)
-				throw RpcStatusException.conflict("Marquee changed during deletion");
+				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(id));
 			if (context.deleteFragment(fragment) != 1)
-				throw RpcStatusException.conflict("Fragment changed during deletion");
+				throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(id));
 
 			// Deletion changes the chronology just like a drag/drop move. Close the
 			// resulting gap in the same transaction so the database never commits a
@@ -88,8 +89,7 @@ public class DeleteFragment extends RequestHandler {
 		} catch (Exception failure) {
 			if (tx.isActive()) tx.rollback();
 			if (failure instanceof RpcStatusException status) throw status;
-			log.error("DeleteFragment failed", failure);
-			throw RpcStatusException.internalError("Unable to delete Fragment");
+			throw RpcStatusException.unexpected(failure);
 		}
 
 		MqttAsyncClient client = context.getPublisherClient();

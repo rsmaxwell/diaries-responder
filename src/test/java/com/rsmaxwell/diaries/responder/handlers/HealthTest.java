@@ -35,7 +35,7 @@ class HealthTest {
 
 		Response response = new Health().handleRequest(context, Map.of(), List.of());
 
-		assertEquals(Status.OK, response.status());
+		assertEquals(Status.success(), response.status());
 		assertEquals(Map.of("status", "UP"), response.payload());
 		assertEquals("SELECT 1", harness.queryText.get());
 		assertTrue(harness.entityManagerClosed.get());
@@ -49,8 +49,8 @@ class HealthTest {
 
 		Response response = new Health().handleRequest(context(harness.entityManagerFactory()), Map.of(), List.of());
 
-		assertEquals(Status.INTERNAL_ERROR.code(), response.status().code());
-		assertEquals("database health probe failed", response.status().message());
+		assertEquals(Status.INTERNAL_ERROR, response.status().code());
+		assertEquals("unexpectedError", response.status().reason());
 		assertNull(response.payload());
 		assertFalse(harness.entityManagerClosed.get());
 	}
@@ -62,8 +62,8 @@ class HealthTest {
 
 		Response response = new Health().handleRequest(context(harness.entityManagerFactory()), Map.of(), List.of());
 
-		assertEquals(Status.INTERNAL_ERROR.code(), response.status().code());
-		assertEquals("database health probe failed", response.status().message());
+		assertEquals(Status.INTERNAL_ERROR, response.status().code());
+		assertEquals("unexpectedError", response.status().reason());
 		assertNull(response.payload());
 		assertTrue(harness.entityManagerClosed.get());
 	}
@@ -75,7 +75,7 @@ class HealthTest {
 
 		Response response = new Health().handleRequest(context(harness.entityManagerFactory()), Map.of(), List.of());
 
-		assertEquals(Status.INTERNAL_ERROR.code(), response.status().code());
+		assertEquals(Status.INTERNAL_ERROR, response.status().code());
 		assertFalse(harness.createEntityManagerCalled.get());
 	}
 
@@ -83,8 +83,8 @@ class HealthTest {
 	void missingEntityManagerFactoryReturnsInternalError() {
 		Response response = new Health().handleRequest(new DiaryContext(), Map.of(), List.of());
 
-		assertEquals(Status.INTERNAL_ERROR.code(), response.status().code());
-		assertEquals("database health probe failed", response.status().message());
+		assertEquals(Status.INTERNAL_ERROR, response.status().code());
+		assertEquals("unexpectedError", response.status().reason());
 	}
 
 	@Test
@@ -99,7 +99,7 @@ class HealthTest {
 
 		Response response = new Health().handleRequest(context, Map.of(), List.of());
 
-		assertEquals(Status.OK, response.status());
+		assertEquals(Status.success(), response.status());
 		assertFalse(sharedEntityManagerUsed.get());
 	}
 

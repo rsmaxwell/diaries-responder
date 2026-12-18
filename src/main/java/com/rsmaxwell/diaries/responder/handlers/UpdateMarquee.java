@@ -19,6 +19,7 @@ import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.MarqueeRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentLocking;
 import com.rsmaxwell.mqtt.rpc.common.Response;
@@ -72,14 +73,14 @@ public class UpdateMarquee extends RequestHandler {
 			Double height = Utilities.getDouble(args, "height");
 			if (!Double.isFinite(x) || !Double.isFinite(y) ||
 					!Double.isFinite(width) || !Double.isFinite(height))
-				throw RpcStatusException.badRequest("Invalid Marquee geometry");
+				throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_GEOMETRY_INVALID);
 
 			// Resolve owner, lock the authoritative Fragment row, then re-read it.
 			Marquee ownerHint = context.inflateMarquee(id);
 			Long owningFragmentId = ownerHint.getFragment().getId();
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", owningFragmentId).getResultList().isEmpty())
-				throw RpcStatusException.badRequest("Fragment not found");
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(owningFragmentId));
 			originalMarquee = context.inflateMarquee(id);
 
 			// (2) get the fragment associated with the original marquee
@@ -91,11 +92,11 @@ public class UpdateMarquee extends RequestHandler {
 
 			// Do not allow this request to silently move the marquee to another fragment.
 			if (!originalFragment.getId().equals(fragmentId)) {
-				throw RpcStatusException.badRequest("Marquee does not belong to the supplied fragment");
+				throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 			}
 			if (originalMarquee.getPage() == null || !pageId.equals(originalMarquee.getPage().getId())
 					|| originalFragment.getPageId() == null || !originalFragment.getPageId().equals(pageId)) {
-				throw RpcStatusException.badRequest("Marquee page must match the Fragment's authoritative page");
+				throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 			}
 
 			// (4) get the incoming Marquee
@@ -120,7 +121,7 @@ public class UpdateMarquee extends RequestHandler {
 			// (6) save the marquee to database
 			int marqueeCount = marqueeRepository.update(incomingMarquee);
 			if (marqueeCount != 1)
-				throw RpcStatusException.conflict("Marquee changed during update");
+				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(originalFragment.getId()));
 
 			// (7) release the fragment lock after successful marquee update
 			FragmentLocking.clearLockInCurrentTransaction(context, originalFragment);

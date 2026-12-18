@@ -2,6 +2,7 @@ package com.rsmaxwell.diaries.responder.model;
 
 import java.util.Objects;
 
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 import jakarta.persistence.Column;
@@ -33,7 +34,8 @@ public abstract class Base {
 
 	public void checkAndIncrementVersion(Base other) throws Exception {
 		if (!Objects.equals(version, other.version)) {
-			throw RpcStatusException.badRequest(String.format("Stale update. incoming version: %d, original version: %d", version, other.version));
+			throw RpcStatusException.badRequest(DiariesReasons.STALE_VERSION, String.valueOf(version),
+					String.valueOf(other.version));
 		}
 
 		version += 1;

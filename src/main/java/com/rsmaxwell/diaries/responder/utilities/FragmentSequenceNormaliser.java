@@ -45,13 +45,9 @@ public final class FragmentSequenceNormaliser {
 						sequence);
 
 				if (count != 1) {
-					throw RpcStatusException.conflict(String.format(
-							"Fragment changed while normalising date %d-%02d-%02d: id=%d, expectedVersion=%d",
-							year,
-							month,
-							day,
-							fragment.getId(),
-							fragment.getVersion()));
+					throw RpcStatusException.conflict(DiariesReasons.SEQUENCE_CHANGED,
+							String.format("%d-%02d-%02d", year, month, day),
+							String.valueOf(fragment.getId()));
 				}
 
 				fragment.setSequence(sequence);
@@ -75,7 +71,7 @@ public final class FragmentSequenceNormaliser {
 			FragmentPlacement placement) throws Exception {
 		if (year == null
 				|| (placement != FragmentPlacement.PREAMBLE && placement != FragmentPlacement.EPILOGUE)) {
-			throw new IllegalArgumentException("Annual normalisation requires year and PREAMBLE or EPILOGUE");
+			throw RpcStatusException.badRequest(DiariesReasons.ANNUAL_NO_PAGE);
 		}
 		List<Fragment> updates = new ArrayList<>();
 		BigDecimal sequence = INITIAL_SEQUENCE;
@@ -89,7 +85,8 @@ public final class FragmentSequenceNormaliser {
 				Fragment fragment = new Fragment(dto);
 				int count = fragmentRepository.updateSequence(fragment.getId(), fragment.getVersion(), sequence);
 				if (count != 1) {
-					throw RpcStatusException.conflict("Fragment changed while normalising annual sequence: id=" + fragment.getId());
+					throw RpcStatusException.conflict(DiariesReasons.SEQUENCE_CHANGED, String.valueOf(year),
+							String.valueOf(fragment.getId()));
 				}
 				fragment.setSequence(sequence);
 				fragment.incrementVersion();
@@ -115,7 +112,7 @@ public final class FragmentSequenceNormaliser {
 		if (placement == FragmentPlacement.PREAMBLE || placement == FragmentPlacement.EPILOGUE) {
 			if (!Objects.equals(originalFragment.getYear(), incomingFragment.getYear())
 					|| originalFragment.getPlacement() != placement) {
-				throw new IllegalArgumentException("Annual ownership moves require a dedicated operation");
+				throw RpcStatusException.badRequest(DiariesReasons.ANNUAL_NO_PAGE);
 			}
 			return sequenceChanged(originalFragment, incomingFragment)
 					? normaliseAnnual(fragmentRepository, incomingFragment.getYear(), placement)

@@ -18,14 +18,15 @@ import com.rsmaxwell.diaries.responder.dto.PersonDTO;
 import com.rsmaxwell.diaries.responder.model.Person;
 import com.rsmaxwell.diaries.responder.repository.PersonRepository;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
-import com.rsmaxwell.diaries.responder.utilities.RefusalReason;
 import com.rsmaxwell.mqtt.rpc.common.Response;
+import com.rsmaxwell.mqtt.rpc.common.Status;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 
 /**
- * 0084-DEF: a refused registration replies with a code and values (never text the user entered);
+ * 0084-DEF, 0088-FEAT: a refused registration replies with a status carrying a code and values
+ * (never text the user entered) and no payload;
  * a failure while saving is a 500 with a fixed code; knownas needs 3 characters and the password
  * may be up to 64.
  */
@@ -91,10 +92,10 @@ class RegisterTest {
 		return new Register().handleRequest(context(), args, List.of());
 	}
 
-	private static void refused(Response response, int status, RefusalReason reason) throws Exception {
-		assertEquals(status, response.status().code());
-		assertEquals(reason, response.payload());
-		String json = new ObjectMapper().writeValueAsString(response.payload());
+	private static void refused(Response response, Status expected) throws Exception {
+		assertEquals(expected, response.status());
+		assertEquals(null, response.payload());
+		String json = new ObjectMapper().writeValueAsString(response.status());
 		assertFalse(json.contains(PASSWORD), json);
 		assertFalse(json.contains("secret-detail"), json);
 	}
@@ -112,9 +113,9 @@ class RegisterTest {
 		Map<String, Object> args = args();
 		args.put("knownas", "Al");
 		Response response = register(args);
-		refused(response, 400, RefusalReason.of("tooShort", "knownas", "3"));
-		assertEquals("{\"code\":\"tooShort\",\"values\":[\"knownas\",\"3\"]}",
-				new ObjectMapper().writeValueAsString(response.payload()));
+		refused(response, Status.of(400, "fieldTooShort", "knownas", "3"));
+		assertEquals("{\"code\":400,\"reason\":\"fieldTooShort\",\"values\":[\"knownas\",\"3\"]}",
+				new ObjectMapper().writeValueAsString(response.status()));
 		assertTrue(persisted.isEmpty());
 	}
 
@@ -125,42 +126,42 @@ class RegisterTest {
 		assertEquals(200, register(args).status().code());
 
 		args.put("password", "p".repeat(65));
-		refused(register(args), 400, RefusalReason.of("tooLong", "password", "64"));
+		refused(register(args), Status.of(400, "fieldTooLong", "password", "64"));
 	}
 
 	@Test
 	void eachKindOfRefusalHasItsCode() throws Exception {
 		Map<String, Object> args = args();
 		args.put("phone", "Hello world");
-		refused(register(args), 400, RefusalReason.of("badPhone", "phone"));
+		refused(register(args), Status.of(400, "fieldBadPhone", "phone"));
 
 		args = args();
 		args.put("email", "not-an-email");
-		refused(register(args), 400, RefusalReason.of("badEmail", "email"));
+		refused(register(args), Status.of(400, "fieldBadEmail", "email"));
 
 		args = args();
 		args.remove("lastname");
-		refused(register(args), 400, RefusalReason.of("missing", "lastname"));
+		refused(register(args), Status.of(400, "fieldMissing", "lastname"));
 
 		args = args();
 		args.put("username", "x".repeat(21));
-		refused(register(args), 400, RefusalReason.of("tooLong", "username", "20"));
+		refused(register(args), Status.of(400, "fieldTooLong", "username", "20"));
 
 		existing = true;
-		refused(register(args()), 400, RefusalReason.of("alreadyRegistered"));
+		refused(register(args()), Status.of(400, "alreadyRegistered"));
 		assertTrue(persisted.isEmpty());
 	}
 
 	@Test
 	void aFailureWhileSavingIsA500WithAFixedCode() throws Exception {
 		failSave = true;
-		refused(register(args()), 500, RefusalReason.of("registrationFailed"));
+		refused(register(args()), Status.of(500, "registrationFailed"));
 	}
 
 	@Test
 	void aFailureWhileCheckingIsA500WithAFixedCode() throws Exception {
 		failLookup = true;
-		refused(register(args()), 500, RefusalReason.of("registrationFailed"));
+		refused(register(args()), Status.of(500, "registrationFailed"));
 	}
 
 	@Test

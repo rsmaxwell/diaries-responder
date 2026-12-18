@@ -250,7 +250,7 @@ class UploadStagingTest {
     @Test void publicationFailureReportsCommittedStateAndLeavesReplayableMetadata() throws Exception {
         failPublication=true; var args=args(png());
         var failure=assertThrows(RpcStatusException.class,()->handler().handleRequest(context,args,editor));
-        assertEquals(500,failure.getStatus().code()); assertTrue(failure.getMessage().contains("committed"));
+        assertEquals(500,failure.getStatus().code()); assertEquals("imagePublishFailed",failure.getReason());
         assertEquals(1,rows.size()); assertTrue(topics.isEmpty());
         assertArrayEquals(png(),Files.readAllBytes(root.resolve("files/image.txt")));
         assertEquals(409,assertThrows(RpcStatusException.class,()->handler().handleRequest(context,args,editor)).getStatus().code());

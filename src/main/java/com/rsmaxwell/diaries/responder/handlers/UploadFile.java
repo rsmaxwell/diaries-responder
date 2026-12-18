@@ -13,6 +13,7 @@ import org.eclipse.paho.mqttv5.common.packet.UserProperty;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.dto.Publisher;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ImageCatalogueService;
 import com.rsmaxwell.diaries.responder.utilities.ImageMetadataInspector;
@@ -43,27 +44,27 @@ public class UploadFile extends RequestHandler {
         boolean overwrite = Utilities.getBooleanOrDefault(args, "overwrite", false);
         String checksum = Utilities.getStringOrDefault(args, "sha256", null);
         if (checksum != null && checksum.isBlank()) checksum = null;
-        if (size == null || size < 0 || size > MAX_BYTES) throw RpcStatusException.badRequest("Invalid file size.");
-        if (type == null || !TYPES.contains(type.toLowerCase(Locale.ROOT))) throw RpcStatusException.badRequest("Unsupported contentType.");
+        if (size == null || size < 0 || size > MAX_BYTES) throw RpcStatusException.badRequest(DiariesReasons.FILE_SIZE_INVALID, String.valueOf(MAX_BYTES / (1024 * 1024)));
+        if (type == null || !TYPES.contains(type.toLowerCase(Locale.ROOT))) throw RpcStatusException.badRequest(DiariesReasons.FILE_TYPE_UNSUPPORTED, type == null ? "" : type);
         // Bound the encoded input before allocating another copy. Whitespace is not valid basic base64.
         if (bytes == null || bytes.length() > 4 * ((MAX_BYTES + 2) / 3)
-                || bytes.chars().anyMatch(c -> c > 127)) throw RpcStatusException.badRequest("Invalid encoded file size or characters.");
+                || bytes.chars().anyMatch(c -> c > 127)) throw RpcStatusException.badRequest(DiariesReasons.UPLOAD_INVALID);
 
         var config = context.getConfig().getDiaries();
         if (config == null || config.getRoot() == null || config.getFiles() == null)
-            throw RpcStatusException.internalError("Files directory not configured.");
+            throw RpcStatusException.internalError(DiariesReasons.STORAGE_UNAVAILABLE);
         ImagePathPolicy paths;
         try { paths = new ImagePathPolicy(Path.of(config.getRoot()).resolve(config.getFiles())); }
-        catch (IOException | IllegalArgumentException failure) { throw RpcStatusException.internalError("Files directory unavailable."); }
+        catch (IOException | IllegalArgumentException failure) { throw RpcStatusException.internalError(DiariesReasons.STORAGE_UNAVAILABLE); }
         String canonical;
         try { canonical = paths.uploadPath(subdir, name); }
-        catch (IllegalArgumentException failure) { throw RpcStatusException.badRequest("Invalid upload path."); }
+        catch (IllegalArgumentException failure) { throw RpcStatusException.badRequest(DiariesReasons.PATH_INVALID, subdir.isEmpty() ? name : subdir + "/" + name); }
         var catalogue = uploadCatalogue(context);
         // Check database identity before filesystem resolution can reject a case alias.
-        if (catalogue.owns(canonical)) throw RpcStatusException.conflict("Path belongs to the Image catalogue.");
+        if (catalogue.owns(canonical)) throw RpcStatusException.conflict(DiariesReasons.PATH_PROTECTED, canonical);
         var staging = new ImageCatalogueService(paths, new ImageMetadataInspector(), catalogue, uploadPublication(context));
         try { staging.verifyStorageCapabilities(); }
-        catch (IOException failure) { throw RpcStatusException.internalError("Upload storage capabilities or permissions unavailable."); }
+        catch (IOException failure) { throw RpcStatusException.internalError(DiariesReasons.STORAGE_UNAVAILABLE); }
         ResolvedUpload upload;
         try {
             var encoded = new ByteArrayInputStream(bytes.getBytes(StandardCharsets.US_ASCII));
@@ -75,7 +76,7 @@ public class UploadFile extends RequestHandler {
             }
         } catch (IOException | IllegalArgumentException failure) {
             // Do not expose bytes, tokens or absolute filesystem paths through error/log messages.
-            throw RpcStatusException.badRequest("Upload rejected: invalid path, encoding, size, checksum or image content.");
+            throw RpcStatusException.badRequest(DiariesReasons.UPLOAD_INVALID);
         }
         try {
             // Recheck ownership under the shared file lock, then preserve any overwrite backup.
@@ -88,16 +89,19 @@ public class UploadFile extends RequestHandler {
                     name, directory, upload.inspection().size(), target.toString(),
                     PUBLIC_FILES_CONTEXT + "/" + upload.relativePath(), image == null ? null : image.getId(), image));
         } catch (java.nio.file.FileAlreadyExistsException failure) {
-            throw RpcStatusException.conflict("File already exists.");
+            throw RpcStatusException.conflict(DiariesReasons.FILE_EXISTS, canonical);
         } catch (ImageCatalogueService.PublicationFailedException failure) {
-            throw RpcStatusException.internalError("Image " + failure.committedImage().getId()
-                    + " committed; retained publication failed. Database replay is required; retry will conflict.");
+            org.slf4j.LoggerFactory.getLogger(UploadFile.class).error(
+                    "Image {} committed; retained publication failed. Database replay is required; retry will conflict.",
+                    failure.committedImage().getId(), failure);
+            throw RpcStatusException.internalError(DiariesReasons.IMAGE_PUBLISH_FAILED,
+                    String.valueOf(failure.committedImage().getId()));
         } catch (ImageCatalogueService.RecoveryRequiredException failure) {
             org.slf4j.LoggerFactory.getLogger(UploadFile.class).error(
                     "Image upload requires recovery: target={}, backup={}", failure.target(), failure.backup());
-            throw RpcStatusException.internalError("Image upload requires administrator recovery; files preserved.");
+            throw RpcStatusException.internalError(DiariesReasons.IMAGE_UPLOAD_UNCONFIRMED, canonical);
         } catch (ImageCatalogueService.WriteFailedException failure) {
-            throw RpcStatusException.internalError("Image registration failed; file changes rolled back.");
+            throw RpcStatusException.internalError(DiariesReasons.IMAGE_UPLOAD_FAILED, canonical);
         }
     }
     protected ImageCatalogueService.Publication uploadPublication(DiaryContext context) {
@@ -110,7 +114,7 @@ public class UploadFile extends RequestHandler {
 
     protected ImageCatalogueService.Catalogue uploadCatalogue(DiaryContext context) throws RpcStatusException {
         if (context.getEntityManagerFactory() == null)
-            throw RpcStatusException.internalError("Image catalogue unavailable.");
+            throw RpcStatusException.internalError(DiariesReasons.STORAGE_UNAVAILABLE);
         return ImageCatalogueService.jpaCatalogue(context.getEntityManagerFactory());
     }
 

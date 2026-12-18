@@ -20,12 +20,12 @@ class MqttRpcHealthCheckClientTest {
 	@Test
 	void decodesStatusPropertyAndPayloadUsingResponderWireContract() throws Exception {
 		MqttMessage message = responseMessage(
-				"{\"code\":200,\"message\":\"ok\"}",
+				"{\"code\":200,\"reason\":\"success\",\"values\":[]}",
 				"{\"status\":\"UP\"}");
 
 		Response response = MqttRpcHealthCheckClient.decodeResponse(message);
 
-		assertEquals(Status.OK, response.status());
+		assertEquals(Status.success(), response.status());
 		assertEquals(Map.of("status", "UP"), response.payload());
 	}
 
@@ -43,13 +43,13 @@ class MqttRpcHealthCheckClientTest {
 	@Test
 	void preservesRpcErrorStatusWithEmptyPayload() throws Exception {
 		MqttMessage message = responseMessage(
-				"{\"code\":500,\"message\":\"database health probe failed\"}",
+				"{\"code\":500,\"reason\":\"unexpectedError\",\"values\":[]}",
 				"null");
 
 		Response response = MqttRpcHealthCheckClient.decodeResponse(message);
 
 		assertEquals(500, response.status().code());
-		assertEquals("database health probe failed", response.status().message());
+		assertEquals("unexpectedError", response.status().reason());
 		assertNull(response.payload());
 	}
 

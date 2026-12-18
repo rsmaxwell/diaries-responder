@@ -11,8 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.rsmaxwell.diaries.responder.utilities.Field;
-import com.rsmaxwell.diaries.responder.utilities.RefusalReason;
-import com.rsmaxwell.diaries.responder.utilities.RegistrationRefused;
+import com.rsmaxwell.mqtt.rpc.common.Status;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 /**
@@ -27,7 +26,7 @@ class BadArgumentTest {
 	private static RpcStatusException rejected(org.junit.jupiter.api.function.Executable call) {
 		RpcStatusException e = assertThrows(RpcStatusException.class, call);
 		assertEquals(400, e.getStatus().code());
-		assertFalse(e.getMessage().contains(SECRET), e.getMessage());
+		assertFalse(e.getStatus().toString().contains(SECRET), e.getMessage());
 		return e;
 	}
 
@@ -42,29 +41,26 @@ class BadArgumentTest {
 	@Test
 	void signinWithANullPasswordIsABadRequest() {
 		// The arguments are read before the context is used, so no context is needed.
-		assertEquals("null argument 'password'",
-				rejected(() -> new Signin().handleRequest(null, signin(null), List.of())).getMessage());
+		assertEquals(Status.of(400, "argumentNull", "password"),
+				rejected(() -> new Signin().handleRequest(null, signin(null), List.of())).getStatus());
 	}
 
 	@Test
 	void signinWithAWrongTypeIsABadRequestThatDoesNotQuoteTheValue() {
 		Map<String, Object> args = signin(SECRET);
 		args.put("username", Map.of("nested", SECRET));
-		assertEquals("argument 'username' must be a string, not an object",
-				rejected(() -> new Signin().handleRequest(null, args, List.of())).getMessage());
+		assertEquals(Status.of(400, "argumentWrongType", "username", "string", "object"),
+				rejected(() -> new Signin().handleRequest(null, args, List.of())).getStatus());
 	}
 
 	@Test
 	void registerFieldsGiveCodesAndFieldKeys() {
-		// 0084-DEF: registration fields refuse with a code and values (see RegisterTest).
+		// 0084-DEF, 0088-FEAT: registration fields refuse with a code and values (see RegisterTest).
 		Map<String, Object> args = new HashMap<>();
 		args.put("phone", null);
 		args.put("email", 123);
-		assertEquals(RefusalReason.of("invalid", "phone"),
-				((RegistrationRefused) rejected(() -> new Field("phone", args))).getReason());
-		assertEquals(RefusalReason.of("invalid", "email"),
-				((RegistrationRefused) rejected(() -> new Field("email", args))).getReason());
-		assertEquals(RefusalReason.of("missing", "knownas"),
-				((RegistrationRefused) rejected(() -> new Field("knownas", args))).getReason());
+		assertEquals(Status.of(400, "fieldInvalid", "phone"), rejected(() -> new Field("phone", args)).getStatus());
+		assertEquals(Status.of(400, "fieldInvalid", "email"), rejected(() -> new Field("email", args)).getStatus());
+		assertEquals(Status.of(400, "fieldMissing", "knownas"), rejected(() -> new Field("knownas", args)).getStatus());
 	}
 }

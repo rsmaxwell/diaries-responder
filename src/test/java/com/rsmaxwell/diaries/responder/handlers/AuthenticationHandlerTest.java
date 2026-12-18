@@ -43,7 +43,7 @@ class AuthenticationHandlerTest {
 		Response response = new Signin().handleRequest(
 				context, signinArgs(PASSWORD), List.of());
 
-		assertEquals(Status.OK, response.status());
+		assertEquals(Status.success(), response.status());
 		SigninReply reply = (SigninReply) response.payload();
 		assertEquals(person.getId(), reply.userId());
 		assertEquals(person.getUsername(), reply.username());
@@ -81,7 +81,7 @@ class AuthenticationHandlerTest {
 				() -> new Signin().handleRequest(
 						wrongPasswordContext, signinArgs("wrong password"), List.of()));
 
-		assertEquals(Status.BAD_REQUEST.code(), unknownUser.getStatus().code());
+		assertEquals(Status.BAD_REQUEST, unknownUser.getStatus().code());
 		assertEquals(unknownUser.getStatus(), wrongPassword.getStatus());
 	}
 
@@ -98,7 +98,7 @@ class AuthenticationHandlerTest {
 					() -> new Signin().handleRequest(
 							context, signinArgs(PASSWORD), List.of()));
 
-			assertEquals(Status.FORBIDDEN.code(), error.getStatus().code());
+			assertEquals(Status.FORBIDDEN, error.getStatus().code());
 		}
 	}
 
@@ -111,7 +111,7 @@ class AuthenticationHandlerTest {
 		Response response = new RefreshToken().handleRequest(
 				context, Map.of("refreshToken", refreshToken), List.of());
 
-		assertEquals(Status.OK, response.status());
+		assertEquals(Status.success(), response.status());
 		RefreshTokenReply reply = (RefreshTokenReply) response.payload();
 		assertEquals(300, reply.refreshPeriod());
 
@@ -133,7 +133,7 @@ class AuthenticationHandlerTest {
 		RpcStatusException missing = assertThrows(RpcStatusException.class,
 				() -> new RefreshToken().handleRequest(
 						missingContext, Map.of("refreshToken", refreshToken), List.of()));
-		assertEquals(Status.INTERNAL_ERROR.code(), missing.getStatus().code());
+		assertEquals(Status.INTERNAL_ERROR, missing.getStatus().code());
 
 		for (PersonDTO person : List.of(
 				person(null, Role.EDITOR),
@@ -143,7 +143,7 @@ class AuthenticationHandlerTest {
 			RpcStatusException error = assertThrows(RpcStatusException.class,
 					() -> new RefreshToken().handleRequest(
 							context, Map.of("refreshToken", refreshToken), List.of()));
-			assertEquals(Status.FORBIDDEN.code(), error.getStatus().code());
+			assertEquals(Status.FORBIDDEN, error.getStatus().code());
 		}
 	}
 

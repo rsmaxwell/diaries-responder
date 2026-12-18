@@ -13,6 +13,7 @@ import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentSequenceNormaliser;
 import com.rsmaxwell.mqtt.rpc.common.Response;
@@ -57,13 +58,21 @@ public class NormaliseFragments extends RequestHandler {
 			if (placement == FragmentPlacement.DATED) {
 				month = Utilities.getInteger(args, "month");
 				day = Utilities.getInteger(args, "day");
-				java.time.LocalDate.of(year, month, day);
+				try {
+					java.time.LocalDate.of(year, month, day);
+				} catch (java.time.DateTimeException invalidDate) {
+					throw RpcStatusException.badRequest(DiariesReasons.DATE_INVALID, String.valueOf(year),
+							String.valueOf(month), String.valueOf(day));
+				}
 			} else {
-				if (args.containsKey("diaryId")) throw new IllegalArgumentException("Annual groups are calendar-year owned");
+				if (args.containsKey("diaryId")) throw RpcStatusException.badRequest(DiariesReasons.ANNUAL_NO_PAGE);
 			}
+		} catch (RpcStatusException e) {
+			throw e;
 		} catch (Exception e) {
-			log.info("NormaliseFragments.handleRequest: args: " + mapper.writeValueAsString(args));
-			throw RpcStatusException.badRequest(e.getMessage());
+			// 0088-FEAT: for example an unknown placement; a fixed reason, the cause logged here.
+			log.info("NormaliseFragments.handleRequest: args: " + mapper.writeValueAsString(args), e);
+			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID);
 		}
 
 		EntityManager em = context.getEntityManager();

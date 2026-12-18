@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.rsmaxwell.diaries.responder.model.Role;
+import com.rsmaxwell.mqtt.rpc.common.Reasons;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 import io.jsonwebtoken.Claims;
@@ -124,7 +125,7 @@ public class Authorization {
 		log.info("Authorization.checkToken");
 
 		if (token == null) {
-			throw RpcStatusException.unauthorized("accessToken not found'");
+			throw RpcStatusException.unauthorized(DiariesReasons.SIGN_IN_REQUIRED);
 		}
 
 		Claims claims = null;
@@ -132,13 +133,15 @@ public class Authorization {
 			String secret = context.getSecret();
 			claims = parseToken(secret, token);
 		} catch (ExpiredJwtException e) {
-			log.info("Authorization.checkToken: JWT has expired'");
-			throw RpcStatusException.unauthorized("JWT has expired");
+			log.info("Authorization.checkToken: JWT has expired");
+			throw RpcStatusException.unauthorized(Reasons.TOKEN_EXPIRED);
 		}
 
 		String actual = claims.getSubject();
 		if (!subject.equals(actual)) {
-			throw RpcStatusException.unauthorized(String.format("unexpected subject: expected: %s, actual: %s", subject, actual));
+			// 0088-FEAT: the details are logged, never sent.
+			log.info("Authorization.checkToken: unexpected subject: expected: {}, actual: {}", subject, actual);
+			throw RpcStatusException.unauthorized(DiariesReasons.SESSION_INVALID);
 		}
 
 		return claims;
@@ -147,25 +150,26 @@ public class Authorization {
 	public static void checkActive(Claims claims) throws RpcStatusException {
 		String status = (String) claims.get("status");
 		if (!"ACTIVE".equals(status)) {
-			throw RpcStatusException.unauthorized("account is not active");
+			throw RpcStatusException.unauthorized(DiariesReasons.ACCOUNT_NOT_ACTIVE);
 		}
 	}
 
 	public static void checkRoleAtLeast(Claims claims, Role requiredRole) throws RpcStatusException {
 		String roleValue = (String) claims.get("role");
 		if (roleValue == null) {
-			throw RpcStatusException.unauthorized("no role claim");
+			throw RpcStatusException.unauthorized(DiariesReasons.SESSION_INVALID);
 		}
 
 		try {
 			Role actualRole = Role.valueOf(roleValue);
 
 			if (!actualRole.atLeast(requiredRole)) {
-				throw RpcStatusException.unauthorized("insufficient role");
+				throw RpcStatusException.unauthorized(DiariesReasons.PERMISSION_DENIED);
 			}
 
 		} catch (IllegalArgumentException e) {
-			throw RpcStatusException.unauthorized(String.format("invalid role claim: {}", roleValue));
+			log.info("Authorization.checkRoleAtLeast: invalid role claim: {}", roleValue);
+			throw RpcStatusException.unauthorized(DiariesReasons.SESSION_INVALID);
 		}
 	}
 }
