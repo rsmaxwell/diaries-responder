@@ -99,6 +99,8 @@ public class Responder {
 	static MyMessageHandler myMessageHandler = new MyMessageHandler(messageHandler);
 
 	static {
+		// 0091-DEF: large enough for a 20 MiB upload after base64; below the broker's 32 MiB packets.
+		messageHandler.setMaxRequestBytes(UploadFile.MAX_REQUEST_BYTES);
 		messageHandler.putHandler("getVersion", new GetVersion());
 		messageHandler.putHandler("health", new Health());
 		messageHandler.putHandler("register", new Register());

@@ -27,6 +27,14 @@ import com.rsmaxwell.mqtt.rpc.responder.RequestHandler;
 public class UploadFile extends RequestHandler {
     private static final String PUBLIC_FILES_CONTEXT = "/files";
     private static final long MAX_BYTES = ImageMetadataInspector.DEFAULT_MAX_BYTES;
+
+    /**
+     * 0091-DEF (N2): the largest RPC request the Responder accepts (30 MiB). An upload of
+     * {@link #MAX_BYTES} (20 MiB) is about 26.7 MiB after base64 and the JSON envelope, so it fits;
+     * the broker's {@code max_packet_size} is 32 MiB, so a request just under this limit still reaches
+     * the Responder. A larger request is refused with 413 {@code requestTooLarge}.
+     */
+    public static final int MAX_REQUEST_BYTES = 30 * 1024 * 1024;
     private static final Set<String> TYPES = Set.of("image/jpeg", "image/png", "image/gif", "image/webp", "application/octet-stream");
 
     @Override
