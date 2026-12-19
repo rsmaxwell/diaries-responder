@@ -3,6 +3,7 @@ package com.rsmaxwell.diaries.responder.utilities;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.text.Normalizer;
@@ -153,6 +154,58 @@ public final class ImagePathPolicy {
             entries.add(new Entry(children.get(i), name, attributes));
         }
         return entries;
+    }
+
+    /** A file found by {@link #resolveFileForRead}, with the attributes read for it. */
+    public record ReadTarget(Path path, BasicFileAttributes attributes) {}
+
+    /**
+     * 0092-FEAT: resolves an existing entry for reading (the static file server), remembering verified
+     * directories and their listings in {@code cache} so that a request costs one attribute read when
+     * the folders are known.
+     * <p>
+     * The rules are those of {@link #resolve} for an existing path: portable canonical syntax, a
+     * verified root, each folder verified (not a link or reparse point, real path equal to itself, a
+     * directory), and no case/NFC alias beside any segment. Each segment must also appear exactly in
+     * its folder's listing, so the entry's listed name is its real name and the per-entry real-path
+     * check is not needed (as in {@link #listVerified}). The entry itself is read on every call and
+     * refused when it is a link or special entry. A name missing from a remembered listing causes one
+     * fresh listing (for files added since).
+     */
+    public ReadTarget resolveFileForRead(String input, VerifiedDirectoryCache cache) throws IOException {
+        String canonical = canonicalPath(input);
+        if (canonical.isEmpty()) throw new NoSuchFileException(input);
+        if (!cache.rootFresh(root)) {
+            verifyRoot();
+            cache.rootVerified(root);
+        }
+        Path current = root;
+        for (String segment : canonical.split("/")) {
+            List<String> names = verifiedNames(current, cache, false);
+            if (!names.contains(segment)) names = verifiedNames(current, cache, true);
+            if (!names.contains(segment)) throw new NoSuchFileException(canonical);
+            if (hasAlias(names, segment)) throw new IOException("Existing path has a case or Unicode alias");
+            current = current.resolve(segment);
+        }
+        BasicFileAttributes attributes = Files.readAttributes(current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (attributes.isSymbolicLink() || attributes.isOther())
+            throw new IOException("Symlinks and reparse-point aliases are forbidden beneath Files root");
+        return new ReadTarget(current, attributes);
+    }
+
+    private List<String> verifiedNames(Path directory, VerifiedDirectoryCache cache, boolean refresh) throws IOException {
+        if (!refresh) {
+            List<String> known = cache.names(directory);
+            if (known != null) return known;
+        }
+        if (!directory.equals(root)) verifyEntry(directory);
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Not a directory");
+        List<String> names = new ArrayList<>();
+        try (var stream = Files.newDirectoryStream(directory)) {
+            for (Path child : stream) names.add(child.getFileName().toString());
+        }
+        cache.put(directory, names);
+        return names;
     }
 
     /** The same alias rule as {@link #resolve}: another entry equal ignoring case after NFC, but not identical. */

@@ -7,7 +7,6 @@ import java.io.PrintStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -268,6 +267,9 @@ public class Responder {
 	}
 
 	static HttpHandler staticFileHandler(String contextName, Path baseDir) {
+		// 0092-FEAT: verified folders are remembered briefly; the policy (root real path) is built once.
+		final var directories = new com.rsmaxwell.diaries.responder.utilities.VerifiedDirectoryCache();
+		final var policyRef = new java.util.concurrent.atomic.AtomicReference<com.rsmaxwell.diaries.responder.utilities.ImagePathPolicy>();
 		return (HttpExchange exchange) -> {
 			try {
 				// Only allow GET/HEAD
@@ -285,20 +287,19 @@ public class Responder {
 
 				// Strip the context prefix to get a relative path under baseDir
 				String rel = fullPath.substring(contextName.length()); // e.g. "/foo/bar.jpg"
-                Path resolved;
-                try {
-                    var policy = new com.rsmaxwell.diaries.responder.utilities.ImagePathPolicy(baseDir);
-                    resolved = policy.resolve(rel.replaceFirst("^/", ""));
-                } catch (IllegalArgumentException | IOException rejected) {
-                    exchange.sendResponseHeaders(404, -1);
-                    return;
-                }
-
-				// 0092-FEAT: one attribute read gives type, size and time; the browser may reuse its copy.
+				// 0092-FEAT: validated against remembered folders; one attribute read gives type, size and time.
+				Path resolved;
 				BasicFileAttributes attributes;
 				try {
-					attributes = Files.readAttributes(resolved, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-				} catch (IOException missing) {
+					var policy = policyRef.get();
+					if (policy == null) {
+						policy = new com.rsmaxwell.diaries.responder.utilities.ImagePathPolicy(baseDir);
+						policyRef.set(policy);
+					}
+					var target = policy.resolveFileForRead(rel.replaceFirst("^/", ""), directories);
+					resolved = target.path();
+					attributes = target.attributes();
+				} catch (IllegalArgumentException | IOException rejected) {
 					exchange.sendResponseHeaders(404, -1);
 					return;
 				}
