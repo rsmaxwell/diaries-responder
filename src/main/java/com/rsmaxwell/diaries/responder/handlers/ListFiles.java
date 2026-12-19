@@ -35,6 +35,7 @@ import com.rsmaxwell.diaries.responder.dto.ImagePublishDTO;
 import com.rsmaxwell.diaries.responder.dto.ListFilesResponse;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
+import com.rsmaxwell.diaries.responder.utilities.DateTakenCache;
 import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ImageItem;
@@ -52,6 +53,10 @@ public class ListFiles extends RequestHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ListFiles.class);
 	private static final ObjectMapper mapper = new ObjectMapper();
+
+	/** 0092-FEAT: dates taken, remembered across requests and read in parallel when missing. */
+	private static final DateTakenCache DATES = new DateTakenCache(ListFiles::readDateTakenMillis,
+			DateTakenCache.DEFAULT_THREADS, DateTakenCache.DEFAULT_MAX_ENTRIES);
 
 	@Override
 	public Response handleRequest(Object ctx, Map<String, Object> args, List<UserProperty> userProperties) throws Exception {
@@ -111,17 +116,22 @@ public class ListFiles extends RequestHandler {
 		    .collect(Collectors.toList());
 
 		// Files next (filtered by extension, sorted by mtime desc)
-		List<ImageItem> fileItems = children.stream()
+		List<ImagePathPolicy.Entry> fileEntries = children.stream()
 		    .filter(e -> e.attributes().isRegularFile())
 		    .filter(e -> {
 		        String fn = e.name().toLowerCase();
 		        return allowedExt.stream().anyMatch(fn::endsWith);
 		    })
 		    .sorted(Comparator.comparingLong((ImagePathPolicy.Entry e) -> e.attributes().lastModifiedTime().toMillis()).reversed())
+		    .collect(Collectors.toList());
+
+		DateTakenCache.Result dates = DATES.lookup(fileEntries);
+
+		List<ImageItem> fileItems = fileEntries.stream()
 		    .map(e -> {
 		        String name = e.name();
 		        String url = buildUrlPath(filesContext, subdir, name);
-		        Long dateTaken = readDateTakenMillis(e.path());
+		        Long dateTaken = dates.dates().get(e.path());
 		        String relativePath = paths.canonicalPath(paths.root().relativize(e.path().toAbsolutePath().normalize()).toString());
 		        ImagePublishDTO image = catalogueImage(catalogueImages, relativePath);
 		        return ImageItem.file(name, url, e.attributes().size(), e.attributes().lastModifiedTime().toMillis(), dateTaken, image);
@@ -136,7 +146,8 @@ public class ListFiles extends RequestHandler {
 		// --- Success payload ---
 		ListFilesResponse response = new ListFilesResponse(paths.root().relativize(targetDir), items);
 		long elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L;
-		log.info("ListFiles.handleRequest: returning {} item(s) for '{}' in {} ms", items.size(), subdir, elapsedMillis);
+		log.info("ListFiles.handleRequest: returning {} item(s) for '{}' in {} ms (dates: {} cached, {} read)", items.size(), subdir,
+				elapsedMillis, dates.cached(), dates.read());
 		return Response.success(response);
 	}
 
