@@ -70,4 +70,65 @@ class ImagePathPolicyTest {
             Files.deleteIfExists(outside);
         }
     }
+
+    // 0092-FEAT: listVerified keeps exactly the children that resolve() accepts.
+
+    @Test void listVerifiedReturnsResolvableChildrenWithTheirAttributes() throws Exception {
+        var policy = new ImagePathPolicy(root);
+        Path maps = Files.createDirectory(root.resolve("Maps"));
+        Files.writeString(maps.resolve("a.png"), "12345");
+        Files.createDirectory(maps.resolve("sub"));
+        Files.createDirectory(root.resolve(".image-staging"));
+        Files.writeString(root.resolve("top.png"), "x");
+
+        var top = policy.listVerified(policy.resolveDirectory(""));
+        assertEquals(java.util.Set.of("Maps", "top.png"),
+                top.stream().map(ImagePathPolicy.Entry::name).collect(java.util.stream.Collectors.toSet()));
+
+        var entries = policy.listVerified(policy.resolveDirectory("Maps"));
+        assertEquals(java.util.Set.of("a.png", "sub"),
+                entries.stream().map(ImagePathPolicy.Entry::name).collect(java.util.stream.Collectors.toSet()));
+        for (var entry : entries) {
+            assertEquals(policy.resolve("Maps/" + entry.name()), entry.path());
+            if (entry.name().equals("a.png")) {
+                assertTrue(entry.attributes().isRegularFile());
+                assertEquals(5L, entry.attributes().size());
+            } else {
+                assertTrue(entry.attributes().isDirectory());
+            }
+        }
+    }
+
+    @Test void listVerifiedOmitsCaseAliasesLikeResolve() throws Exception {
+        var policy = new ImagePathPolicy(root);
+        Path maps = Files.createDirectory(root.resolve("Maps"));
+        Files.writeString(maps.resolve("Image.png"), "one");
+        Files.writeString(maps.resolve("other.png"), "two");
+        try { Files.writeString(maps.resolve("image.png"), "three", java.nio.file.StandardOpenOption.CREATE_NEW); }
+        catch (java.nio.file.FileAlreadyExistsException caseInsensitive) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "case-insensitive file system");
+        }
+        assertThrows(IOException.class, () -> policy.resolve("Maps/Image.png"));
+        assertThrows(IOException.class, () -> policy.resolve("Maps/image.png"));
+        assertEquals(List.of("other.png"),
+                policy.listVerified(policy.resolveDirectory("Maps")).stream().map(ImagePathPolicy.Entry::name).toList());
+    }
+
+    @Test void listVerifiedOmitsLinksAndRefusesDirectoriesOutsideTheRoot() throws Exception {
+        var policy = new ImagePathPolicy(root);
+        Path outside = Files.createTempDirectory(root.getParent(), "list-outside-");
+        try {
+            Files.writeString(root.resolve("plain.png"), "x");
+            boolean linked = true;
+            try { Files.createSymbolicLink(root.resolve("link.png"), root.resolve("plain.png")); }
+            catch (IOException | UnsupportedOperationException unavailable) { linked = false; }
+            var names = policy.listVerified(root).stream().map(ImagePathPolicy.Entry::name).toList();
+            assertEquals(List.of("plain.png"), names);
+            if (linked) assertThrows(IOException.class, () -> policy.resolve("link.png"));
+            assertThrows(IOException.class, () -> policy.listVerified(outside));
+        } finally {
+            Files.deleteIfExists(root.resolve("link.png"));
+            Files.deleteIfExists(outside);
+        }
+    }
 }

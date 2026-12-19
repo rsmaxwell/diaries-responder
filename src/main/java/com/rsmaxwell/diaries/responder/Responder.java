@@ -7,9 +7,15 @@ import java.io.PrintStream;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.ArrayList;
 import java.util.List;
@@ -200,6 +206,8 @@ public class Responder {
 		Files.createDirectories(filesDir);
 
 		HttpServer server = HttpServer.create(new InetSocketAddress(8081), 0);
+		// 0092-FEAT: serve images in parallel (the default executor handles one request at a time).
+		server.setExecutor(Executors.newFixedThreadPool(STATIC_FILE_THREADS));
 
 		// --- Context for diary pages ---
 		String diariesContextName = "/diaries";
@@ -218,6 +226,47 @@ public class Responder {
 	/**
 	 * Creates a handler that serves files from {@code baseDir} under the URL {@code contextName}. Prevents path traversal and returns 404 for non-existing files.
 	 */
+	/** 0092-FEAT: threads serving /diaries and /files. */
+	static final int STATIC_FILE_THREADS = 8;
+
+	/** 0092-FEAT: browsers may reuse an image for five minutes, then revalidate (ETag / Last-Modified → 304). */
+	static final String STATIC_CACHE_CONTROL = "private, max-age=300";
+
+	/** A weak validator from the size and modification time (no file read). */
+	static String entityTag(long size, long modifiedMillis) {
+		return "W/\"" + Long.toHexString(size) + "-" + Long.toHexString(modifiedMillis) + "\"";
+	}
+
+	/** IMF-fixdate (RFC 9110), always a two-digit day, e.g. "Sun, 06 Nov 1994 08:49:37 GMT". */
+	private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.ENGLISH);
+
+	static String httpDate(long millis) {
+		return HTTP_DATE.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC));
+	}
+
+	/** RFC 9110: If-None-Match wins when present (weak comparison); otherwise If-Modified-Since to the second. */
+	static boolean notModified(String ifNoneMatch, String ifModifiedSince, String etag, long modifiedMillis) {
+		if (ifNoneMatch != null) {
+			String ours = etag.startsWith("W/") ? etag.substring(2) : etag;
+			for (String candidate : ifNoneMatch.split(",")) {
+				String tag = candidate.trim();
+				if (tag.equals("*")) return true;
+				if (tag.startsWith("W/")) tag = tag.substring(2);
+				if (tag.equals(ours)) return true;
+			}
+			return false;
+		}
+		if (ifModifiedSince != null) {
+			try {
+				long since = ZonedDateTime.parse(ifModifiedSince.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli();
+				return modifiedMillis / 1000 <= since / 1000;
+			} catch (RuntimeException unparseable) {
+				return false;
+			}
+		}
+		return false;
+	}
+
 	static HttpHandler staticFileHandler(String contextName, Path baseDir) {
 		return (HttpExchange exchange) -> {
 			try {
@@ -245,8 +294,27 @@ public class Responder {
                     return;
                 }
 
-				if (!Files.isRegularFile(resolved)) {
+				// 0092-FEAT: one attribute read gives type, size and time; the browser may reuse its copy.
+				BasicFileAttributes attributes;
+				try {
+					attributes = Files.readAttributes(resolved, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+				} catch (IOException missing) {
 					exchange.sendResponseHeaders(404, -1);
+					return;
+				}
+				if (!attributes.isRegularFile()) {
+					exchange.sendResponseHeaders(404, -1);
+					return;
+				}
+				long length = attributes.size();
+				long modified = attributes.lastModifiedTime().toMillis();
+				String etag = entityTag(length, modified);
+				exchange.getResponseHeaders().add("ETag", etag);
+				exchange.getResponseHeaders().add("Last-Modified", httpDate(modified));
+				exchange.getResponseHeaders().add("Cache-Control", STATIC_CACHE_CONTROL);
+				if (notModified(exchange.getRequestHeaders().getFirst("If-None-Match"),
+						exchange.getRequestHeaders().getFirst("If-Modified-Since"), etag, modified)) {
+					exchange.sendResponseHeaders(304, -1);
 					return;
 				}
 
@@ -257,7 +325,6 @@ public class Responder {
 				}
 				exchange.getResponseHeaders().add("Content-Type", mime);
 
-				long length = Files.size(resolved);
 				exchange.sendResponseHeaders(200, "HEAD".equalsIgnoreCase(method) ? -1 : length);
 
 				if (!"HEAD".equalsIgnoreCase(method)) {

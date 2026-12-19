@@ -1,7 +1,6 @@
 package com.rsmaxwell.diaries.responder.handlers;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,6 +38,7 @@ import com.rsmaxwell.diaries.responder.utilities.Authorization;
 import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.ImageItem;
+import com.rsmaxwell.diaries.responder.utilities.ImagePathPolicy;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Utilities;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -83,7 +83,7 @@ public class ListFiles extends RequestHandler {
 		// --- Inputs ---
 		final String subdir = Utilities.getStringOrDefault(args, "subdir", ""); // optional
 
-        var paths = new com.rsmaxwell.diaries.responder.utilities.ImagePathPolicy(filesDir);
+        var paths = new ImagePathPolicy(filesDir);
         Path targetDir;
         try { targetDir = paths.resolveDirectory(subdir); }
         catch (IOException | IllegalArgumentException failure) { throw RpcStatusException.badRequest(DiariesReasons.PATH_INVALID, subdir); }
@@ -99,53 +99,39 @@ public class ListFiles extends RequestHandler {
 		final long startedNanos = System.nanoTime();
 		final Map<String, ImagePublishDTO> catalogueImages = catalogueImages(context);
 
+		// 0092-FEAT: one directory read and one attribute read per child (see ImagePathPolicy.listVerified).
+		List<ImagePathPolicy.Entry> children = paths.listVerified(targetDir);
+
 		//@formatter:off
-		List<ImageItem> items;
-		try (Stream<Path> listing = Files.list(targetDir)) {
-		    List<Path> children = listing.filter(path -> {
-                try { paths.resolve(paths.root().relativize(path.toAbsolutePath().normalize()).toString());
-                    return true;
-                } catch (IOException | IllegalArgumentException failure) { return false; }
-            }).collect(Collectors.toList());
+		// Directories first (alpha)
+		List<ImageItem> dirItems = children.stream()
+		    .filter(e -> e.attributes().isDirectory())
+		    .sorted(Comparator.comparing(e -> e.name().toLowerCase()))
+		    .map(e -> ImageItem.directory(e.name(), e.attributes().lastModifiedTime().toMillis()))
+		    .collect(Collectors.toList());
 
-		    // Directories first (alpha)
-		    List<ImageItem> dirItems = children.stream()
-		        .filter(Files::isDirectory)
-		        .sorted(Comparator.comparing(p -> p.getFileName().toString().toLowerCase()))
-		        .map(p -> {
-		            long mtime = lastModifiedMillis(p);
-		            String name = p.getFileName().toString();
-		            return ImageItem.directory(name, mtime);
-		        })
-		        .collect(Collectors.toList());
-
-		    // Files next (filtered by extension, sorted by mtime desc)
-		    List<ImageItem> fileItems = children.stream()
-		        .filter(Files::isRegularFile)
-		        .filter(p -> {
-		            String fn = p.getFileName().toString().toLowerCase();
-		            return allowedExt.stream().anyMatch(fn::endsWith);
-		        })
-		        .sorted(Comparator.comparingLong(this::lastModifiedMillis)
-		        .reversed())
-		        .map(p -> {
-		            long mtime = lastModifiedMillis(p);
-		            long size;
-		            try { size = Files.size(p); } catch (IOException e) { throw new UncheckedIOException(e); }
-		            String name = p.getFileName().toString();
-		            String url = buildUrlPath(filesContext, subdir, name);
-		            Long dateTaken = readDateTakenMillis(p);
-		            String relativePath = paths.canonicalPath(paths.root().relativize(p.toAbsolutePath().normalize()).toString());
-		            ImagePublishDTO image = catalogueImage(catalogueImages, relativePath);
-		            return ImageItem.file(name, url, size, mtime, dateTaken, image);
-		        })
-		        .collect(Collectors.toList());
-
-		    items = new ArrayList<>(dirItems.size() + fileItems.size());
-		    items.addAll(dirItems);
-		    items.addAll(fileItems);
-		}
+		// Files next (filtered by extension, sorted by mtime desc)
+		List<ImageItem> fileItems = children.stream()
+		    .filter(e -> e.attributes().isRegularFile())
+		    .filter(e -> {
+		        String fn = e.name().toLowerCase();
+		        return allowedExt.stream().anyMatch(fn::endsWith);
+		    })
+		    .sorted(Comparator.comparingLong((ImagePathPolicy.Entry e) -> e.attributes().lastModifiedTime().toMillis()).reversed())
+		    .map(e -> {
+		        String name = e.name();
+		        String url = buildUrlPath(filesContext, subdir, name);
+		        Long dateTaken = readDateTakenMillis(e.path());
+		        String relativePath = paths.canonicalPath(paths.root().relativize(e.path().toAbsolutePath().normalize()).toString());
+		        ImagePublishDTO image = catalogueImage(catalogueImages, relativePath);
+		        return ImageItem.file(name, url, e.attributes().size(), e.attributes().lastModifiedTime().toMillis(), dateTaken, image);
+		    })
+		    .collect(Collectors.toList());
 		//@formatter:on
+
+		List<ImageItem> items = new ArrayList<>(dirItems.size() + fileItems.size());
+		items.addAll(dirItems);
+		items.addAll(fileItems);
 
 		// --- Success payload ---
 		ListFilesResponse response = new ListFilesResponse(paths.root().relativize(targetDir), items);
@@ -220,14 +206,6 @@ public class ListFiles extends RequestHandler {
 		} catch (Exception e) {
 			// swallow and fall back to mtime upstream
 			return null;
-		}
-	}
-
-	private long lastModifiedMillis(Path p) {
-		try {
-			return Files.getLastModifiedTime(p).toMillis();
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
 		}
 	}
 

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import com.rsmaxwell.diaries.responder.model.Image;
@@ -100,6 +101,67 @@ public final class ImagePathPolicy {
         BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         if (attributes.isSymbolicLink() || attributes.isOther() || !path.toRealPath().equals(path.toAbsolutePath().normalize()))
             throw new IOException("Symlinks and reparse-point aliases are forbidden beneath Files root");
+    }
+
+    /** One child of a verified directory listing, with the attributes read for it (0092-FEAT). */
+    public record Entry(Path path, String name, BasicFileAttributes attributes) {}
+
+    /**
+     * 0092-FEAT: lists a directory that was obtained from {@link #resolveDirectory} with one directory
+     * read and one attribute read per child, instead of resolving every child from the root (which
+     * enumerated every ancestor directory again for each child — O(n²) work on the NAS).
+     * <p>
+     * A child is omitted when {@link #resolve} would reject it: a non-portable or reserved name, a name
+     * that is not NFC, a case/NFC alias of another child, a symbolic link or other special entry. The
+     * per-child real-path check is not repeated: the directory itself is verified, and a child taken
+     * from its own listing that is neither a link nor a special entry has that directory as its real
+     * parent and its listed name as its real name.
+     */
+    public List<Entry> listVerified(Path directory) throws IOException {
+        verifyRoot();
+        Path dir = directory.toAbsolutePath().normalize();
+        if (!dir.startsWith(root)) throw new IOException("Directory is outside the Files root");
+        if (!dir.equals(root)) verifyEntry(dir);
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Not a directory");
+
+        List<Path> children = new ArrayList<>();
+        try (var stream = Files.newDirectoryStream(dir)) {
+            for (Path child : stream) children.add(child);
+        }
+        List<String> names = new ArrayList<>(children.size());
+        for (Path child : children) names.add(child.getFileName().toString());
+
+        String parent = root.relativize(dir).toString().replace('\\', '/');
+        List<Entry> entries = new ArrayList<>(children.size());
+        for (int i = 0; i < children.size(); i++) {
+            String name = names.get(i);
+            String segment;
+            try {
+                canonicalPath(parent.isEmpty() ? name : parent + "/" + name);
+                segment = Normalizer.normalize(name, Normalizer.Form.NFC);
+            } catch (IllegalArgumentException rejected) {
+                continue;
+            }
+            if (!segment.equals(name) || hasAlias(names, segment)) continue;
+            BasicFileAttributes attributes;
+            try {
+                attributes = Files.readAttributes(children.get(i), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (IOException vanished) {
+                continue;
+            }
+            if (attributes.isSymbolicLink() || attributes.isOther()) continue;
+            entries.add(new Entry(children.get(i), name, attributes));
+        }
+        return entries;
+    }
+
+    /** The same alias rule as {@link #resolve}: another entry equal ignoring case after NFC, but not identical. */
+    private static boolean hasAlias(List<String> names, String segment) {
+        for (String actual : names) {
+            if (Normalizer.normalize(actual, Normalizer.Form.NFC).equalsIgnoreCase(segment) && !actual.equals(segment))
+                return true;
+        }
+        return false;
     }
 
     /** Creates only validated parent directories, rechecking each component after creation. */
