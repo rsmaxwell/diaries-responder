@@ -57,6 +57,8 @@ public class PersonRepositoryImpl extends AbstractCrudRepository<Person, PersonD
 		list.add("nationalNumber");
 		list.add("status");
 		list.add("role");
+		list.add("credentialsVersion");
+		list.add("version");
 		return list;
 	}
 
@@ -73,6 +75,8 @@ public class PersonRepositoryImpl extends AbstractCrudRepository<Person, PersonD
 		list.add(entity.getNationalNumber());
 		list.add(entity.getStatus() == null ? null : entity.getStatus().name());
 		list.add(entity.getRole() == null ? null : entity.getRole().name());
+		list.add(entity.getCredentialsVersion() == null ? 0L : entity.getCredentialsVersion());
+		list.add(entity.getVersion() == null ? 0L : entity.getVersion());
 		return list;
 	}
 
@@ -89,6 +93,8 @@ public class PersonRepositoryImpl extends AbstractCrudRepository<Person, PersonD
 		Long nationalNumber = getLongFromSqlResult(result, 8, 0L);
 		String statusValue = getStringFromSqlResult(result, 9, null);
 		String roleValue = getStringFromSqlResult(result, 10, null);
+		Long credentialsVersion = getLongFromSqlResult(result, 11, 0L);
+		Long version = getLongFromSqlResult(result, 12, 0L);
 
 		UserStatus status = toUserStatus(statusValue);
 		Role role = toRole(roleValue);
@@ -106,6 +112,8 @@ public class PersonRepositoryImpl extends AbstractCrudRepository<Person, PersonD
 				.nationalNumber(nationalNumber)
 				.status(status)
 				.role(role)
+				.credentialsVersion(credentialsVersion)
+				.version(version)
 				.build();
 		//@formatter:on
 	}
@@ -151,6 +159,32 @@ public class PersonRepositoryImpl extends AbstractCrudRepository<Person, PersonD
 		}
 
 		return singleItem(list);
+	}
+
+	/**
+	 * 0086-FEAT: store a new password hash for the person at the given version; also increments
+	 * credentialsVersion and version. Returns the number of rows changed (0 if the version moved on).
+	 */
+	@Override
+	public int updatePassword(Long id, Long version, String passwordHash) {
+		String sql = String.format(
+				"update person set passwordHash = %s, credentialsVersion = credentialsVersion + 1, version = version + 1"
+						+ " where id = %s and version = %s",
+				quote(passwordHash), quote(id), quote(version));
+		return executeMutation(sql);
+	}
+
+	/**
+	 * 0086-FEAT: set the status and role of the person at the given version; also increments version.
+	 * Returns the number of rows changed (0 if the version moved on).
+	 */
+	@Override
+	public int updateStatusAndRole(Long id, Long version, UserStatus status, Role role) {
+		String sql = String.format(
+				"update person set status = %s, role = %s, version = version + 1 where id = %s and version = %s",
+				quote(status == null ? null : status.name()), quote(role == null ? null : role.name()), quote(id),
+				quote(version));
+		return executeMutation(sql);
 	}
 
 	public Optional<PersonDTO> singleFullItem(List<PersonDTO> list) {

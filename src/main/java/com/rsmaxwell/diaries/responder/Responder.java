@@ -104,6 +104,9 @@ public class Responder {
 		messageHandler.putHandler("register", new Register());
 		messageHandler.putHandler("signin", new Signin());
 		messageHandler.putHandler("refreshToken", new RefreshToken());
+		messageHandler.putHandler("changePassword", new com.rsmaxwell.diaries.responder.handlers.ChangePassword());
+		messageHandler.putHandler("listUsers", new com.rsmaxwell.diaries.responder.handlers.ListUsers());
+		messageHandler.putHandler("updateUser", new com.rsmaxwell.diaries.responder.handlers.UpdateUser());
 		messageHandler.putHandler("normaliseDiaries", new NormaliseDiaries());
 		messageHandler.putHandler("normalisePages", new NormalisePages());
 		messageHandler.putHandler("normaliseFragments", new NormaliseFragments());

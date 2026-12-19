@@ -1,7 +1,5 @@
 package com.rsmaxwell.diaries.responder.handlers;
 
-import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +16,7 @@ import com.rsmaxwell.diaries.responder.response.SigninReply;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
 import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
+import com.rsmaxwell.diaries.responder.utilities.Tokens;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Utilities;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -39,7 +38,6 @@ public class Signin extends RequestHandler {
 
 		DiaryContext context = (DiaryContext) ctx;
 		PersonRepository personRepository = context.getPersonRepository();
-		String secret = context.getSecret();
 
 		Optional<PersonDTO> optional = personRepository.findByUsername(incomingUsername);
 
@@ -80,19 +78,9 @@ public class Signin extends RequestHandler {
 		String status = person.getStatus().name();
 		String role = person.getRole().name();
 
-		Map<String, Object> accessTokenClaims = new HashMap<String, Object>();
-		accessTokenClaims.put("userId", id);
-		accessTokenClaims.put("username", username);
-		accessTokenClaims.put("knownAs", knownAs);
-		accessTokenClaims.put("sessionId", sessionId);
-		accessTokenClaims.put("status", status);
-		accessTokenClaims.put("role", role);
-		String accessToken = Authorization.getTokenWithClaims(secret, "access", context.getRefreshPeriod(), ChronoUnit.SECONDS, accessTokenClaims);
-
-		Map<String, Object> refreshTokenClaims = new HashMap<String, Object>();
-		refreshTokenClaims.put("userId", id);
-		refreshTokenClaims.put("sessionId", sessionId);
-		String refreshToken = Authorization.getTokenWithClaims(secret, "refresh", context.getRefreshExpiration(), ChronoUnit.SECONDS, refreshTokenClaims);
+		// 0086-FEAT: tokens built in one place; the refresh token carries credentialsVersion (M2).
+		String accessToken = Tokens.accessToken(context, person, sessionId);
+		String refreshToken = Tokens.refreshToken(context, person, sessionId);
 
 		Integer refreshPeriod = context.getRefreshPeriod();
 		SigninReply payload = new SigninReply(accessToken, refreshToken, refreshPeriod, id, username, knownAs, sessionId, status, role);

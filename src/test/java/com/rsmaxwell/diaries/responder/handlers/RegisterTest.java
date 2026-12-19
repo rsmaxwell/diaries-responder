@@ -122,11 +122,23 @@ class RegisterTest {
 	@Test
 	void thePasswordMayBeUpTo64Characters() throws Exception {
 		Map<String, Object> args = args();
-		args.put("password", "p".repeat(64));
+		args.put("password", "Aa1!" + "p".repeat(60));
 		assertEquals(200, register(args).status().code());
 
-		args.put("password", "p".repeat(65));
+		args.put("password", "Aa1!" + "p".repeat(61));
 		refused(register(args), Status.of(400, "fieldTooLong", "password", 64));
+	}
+
+	@Test
+	void thePasswordFollowsTheSharedRule() throws Exception {
+		// 0086-FEAT (M1): 13 to 64 characters and four kinds of character, as in the Editor.
+		Map<String, Object> args = args();
+		args.put("password", "Aa1!short");
+		refused(register(args), Status.of(400, "fieldTooShort", "password", 13));
+
+		args.put("password", "alllowercase-123");
+		refused(register(args), Status.of(400, "fieldWeakPassword", "password"));
+		assertTrue(persisted.isEmpty());
 	}
 
 	@Test

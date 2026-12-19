@@ -1,7 +1,5 @@
 package com.rsmaxwell.diaries.responder.handlers;
 
-import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +15,7 @@ import com.rsmaxwell.diaries.responder.response.RefreshTokenReply;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
 import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
+import com.rsmaxwell.diaries.responder.utilities.Tokens;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 import com.rsmaxwell.mqtt.rpc.responder.RequestHandler;
@@ -58,6 +57,15 @@ public class RefreshToken extends RequestHandler {
 
 		PersonDTO person = optional.get();
 
+		// 0086-FEAT (M2): a refresh token issued before the password changed is refused, so this
+		// session signs in again. A token without the claim counts as changed (no back-level handling).
+		Object credentialsClaim = claims.get(Tokens.CREDENTIALS_VERSION);
+		long current = person.getCredentialsVersion() == null ? 0L : person.getCredentialsVersion();
+		if (!(credentialsClaim instanceof Number number) || number.longValue() != current) {
+			log.info("RefreshToken: user {} credentials changed; sign-in required", id);
+			throw RpcStatusException.unauthorized(DiariesReasons.CREDENTIALS_CHANGED);
+		}
+
 		if (person.getStatus() == null) {
 			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NOT_SET_UP);
 		}
@@ -70,23 +78,7 @@ public class RefreshToken extends RequestHandler {
 			throw RpcStatusException.forbidden(DiariesReasons.ACCOUNT_NO_ROLE);
 		}
 
-		String username = person.getUsername();
-		String knownAs = person.getKnownas();
-		String status = person.getStatus().name();
-		String role = person.getRole().name();
-
-		Map<String, Object> accessTokenClaims = new HashMap<String, Object>();
-		accessTokenClaims.put("userId", id);
-		accessTokenClaims.put("username", username);
-		accessTokenClaims.put("knownAs", knownAs);
-		accessTokenClaims.put("sessionId", sessionId);
-		accessTokenClaims.put("status", status);
-		accessTokenClaims.put("role", role);
-
-		String secret = context.getSecret();
-		int expiration = context.getRefreshPeriod();
-
-		String token = Authorization.getTokenWithClaims(secret, "access", expiration, ChronoUnit.SECONDS, accessTokenClaims);
+		String token = Tokens.accessToken(context, person, sessionId);
 		Integer refreshPeriod = context.getRefreshPeriod();
 		RefreshTokenReply reply = new RefreshTokenReply(token, refreshPeriod);
 

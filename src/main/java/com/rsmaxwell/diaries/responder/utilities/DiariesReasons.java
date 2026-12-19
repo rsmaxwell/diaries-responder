@@ -117,4 +117,26 @@ public final class DiariesReasons {
 	public static final String IMAGE_UPLOAD_UNCONFIRMED = "imageUploadUnconfirmed";
 	/** Inserts: id (number). */
 	public static final String IMAGE_PUBLISH_FAILED = "imagePublishFailed";
+
+	// 0086-FEAT additions (change-control/.../0086-FEAT/CODE-CATALOGUE-ADDENDUM.md)
+
+	// B1. Sign-in and account (no inserts)
+	/** 401: the password was changed; this session must sign in again. */
+	public static final String CREDENTIALS_CHANGED = "credentialsChanged";
+	/** 400: changePassword: the current password does not match. */
+	public static final String CURRENT_PASSWORD_WRONG = "currentPasswordWrong";
+
+	// B3. Fields
+	/** Inserts: field key (string). */
+	public static final String FIELD_WEAK_PASSWORD = "fieldWeakPassword";
+	/** Inserts: field key (string), maximum bytes (number). */
+	public static final String FIELD_TOO_MANY_BYTES = "fieldTooManyBytes";
+
+	// B8. Users
+	/** 404. Inserts: user id (number). */
+	public static final String USER_NOT_FOUND = "userNotFound";
+	/** 403: an administrator cannot change their own status or role. No inserts. */
+	public static final String CANNOT_CHANGE_OWN_ACCOUNT = "cannotChangeOwnAccount";
+	/** 403: administrator accounts cannot be changed, and ADMIN cannot be granted, through updateUser. No inserts. */
+	public static final String CANNOT_CHANGE_ADMIN = "cannotChangeAdmin";
 }

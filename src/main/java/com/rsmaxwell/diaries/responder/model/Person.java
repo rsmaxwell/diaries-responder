@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -68,6 +69,27 @@ public class Person extends Base {
 	@Column(name = "role")
 	private Role role;
 
+	// 0086-FEAT (M2): incremented when the password changes; carried in the refresh token, so other
+	// sessions must sign in again at their next refresh.
+	@Builder.Default
+	@Column(name = "credentialsVersion", nullable = false, columnDefinition = "bigint DEFAULT 0")
+	private Long credentialsVersion = 0L;
+
+	public Person(String username, String passwordHash, String firstName, String lastName, String knownas,
+			String email, Integer countryCode, Long nationalNumber, UserStatus status, Role role) {
+		this.username = username;
+		this.passwordHash = passwordHash;
+		this.firstName = firstName;
+		this.lastName = lastName;
+		this.knownas = knownas;
+		this.email = email;
+		this.countryCode = countryCode;
+		this.nationalNumber = nationalNumber;
+		this.status = status;
+		this.role = role;
+		this.credentialsVersion = 0L;
+	}
+
 	public Person(PersonDTO dto) {
 		this.id = dto.getId();
 		this.username = dto.getUsername();
@@ -81,5 +103,6 @@ public class Person extends Base {
 		this.version = dto.getVersion();
 		this.status = dto.getStatus();
 		this.role = dto.getRole();
+		this.credentialsVersion = dto.getCredentialsVersion() == null ? 0L : dto.getCredentialsVersion();
 	}
 }

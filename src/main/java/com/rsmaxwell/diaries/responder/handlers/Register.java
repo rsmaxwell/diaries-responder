@@ -19,6 +19,7 @@ import com.rsmaxwell.diaries.responder.repository.PersonRepository;
 import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.Field;
+import com.rsmaxwell.diaries.responder.utilities.PasswordRule;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Status;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -82,7 +83,8 @@ public class Register extends RequestHandler {
 	private Person validate(PersonRepository personRepository, Map<String, Object> args) throws Exception {
 
 		String username = new Field("username", args).min(3).max(20).toString();
-		String password = new Field("password", args).min(3).max(64).toString();
+		// 0086-FEAT (M1): the shared password rule (13 to 64 characters, 72 bytes, four kinds of character).
+		String password = PasswordRule.check("password", args);
 		String firstname = new Field("firstname", args).min(3).max(20).toString();
 		String lastname = new Field("lastname", args).min(3).max(20).toString();
 		String knownas = new Field("knownas", args).min(3).max(20).toString();

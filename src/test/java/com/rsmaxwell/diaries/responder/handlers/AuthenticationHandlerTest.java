@@ -66,6 +66,26 @@ class AuthenticationHandlerTest {
 		assertEquals("refresh", refreshClaims.getSubject());
 		assertEquals(person.getId(), ((Number) refreshClaims.get("userId")).longValue());
 		assertEquals("browser-session", refreshClaims.get("sessionId"));
+		// 0086-FEAT (M2): the refresh token carries the person's credentials version.
+		assertEquals(0L, ((Number) refreshClaims.get("credentialsVersion")).longValue());
+	}
+
+	@Test
+	void refreshIsRefusedOnceThePasswordHasChanged() {
+		PersonDTO person = person(UserStatus.ACTIVE, Role.EDITOR);
+		person.setCredentialsVersion(1L);
+		DiaryContext context = context(repository(Optional.of(person), Optional.of(person)));
+
+		RpcStatusException stale = assertThrows(RpcStatusException.class,
+				() -> new RefreshToken().handleRequest(
+						context, Map.of("refreshToken", refreshToken(person.getId(), "s")), List.of()));
+		assertEquals(Status.of(401, "credentialsChanged"), stale.getStatus());
+
+		RpcStatusException noClaim = assertThrows(RpcStatusException.class,
+				() -> new RefreshToken().handleRequest(context,
+						Map.of("refreshToken", refreshTokenWithClaims(Map.of("userId", 7L, "sessionId", "s"))),
+						List.of()));
+		assertEquals(Status.of(401, "credentialsChanged"), noClaim.getStatus());
 	}
 
 	@Test
@@ -177,7 +197,11 @@ class AuthenticationHandlerTest {
 				"refresh",
 				3600,
 				ChronoUnit.SECONDS,
-				Map.of("userId", userId, "sessionId", sessionId));
+				Map.of("userId", userId, "sessionId", sessionId, "credentialsVersion", 0L));
+	}
+
+	private static String refreshTokenWithClaims(Map<String, Object> claims) {
+		return Authorization.getTokenWithClaims(SECRET, "refresh", 3600, ChronoUnit.SECONDS, claims);
 	}
 
 	private static DiaryContext context(PersonRepository repository) {
