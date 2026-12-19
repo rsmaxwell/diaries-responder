@@ -47,7 +47,7 @@ public final class FragmentSequenceNormaliser {
 				if (count != 1) {
 					throw RpcStatusException.conflict(DiariesReasons.SEQUENCE_CHANGED,
 							String.format("%d-%02d-%02d", year, month, day),
-							String.valueOf(fragment.getId()));
+							fragment.getId());
 				}
 
 				fragment.setSequence(sequence);
@@ -86,7 +86,7 @@ public final class FragmentSequenceNormaliser {
 				int count = fragmentRepository.updateSequence(fragment.getId(), fragment.getVersion(), sequence);
 				if (count != 1) {
 					throw RpcStatusException.conflict(DiariesReasons.SEQUENCE_CHANGED, String.valueOf(year),
-							String.valueOf(fragment.getId()));
+							fragment.getId());
 				}
 				fragment.setSequence(sequence);
 				fragment.incrementVersion();

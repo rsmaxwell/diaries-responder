@@ -80,7 +80,7 @@ public class UpdateMarquee extends RequestHandler {
 			Long owningFragmentId = ownerHint.getFragment().getId();
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", owningFragmentId).getResultList().isEmpty())
-				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(owningFragmentId));
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, owningFragmentId);
 			originalMarquee = context.inflateMarquee(id);
 
 			// (2) get the fragment associated with the original marquee
@@ -121,7 +121,7 @@ public class UpdateMarquee extends RequestHandler {
 			// (6) save the marquee to database
 			int marqueeCount = marqueeRepository.update(incomingMarquee);
 			if (marqueeCount != 1)
-				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(originalFragment.getId()));
+				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, originalFragment.getId());
 
 			// (7) release the fragment lock after successful marquee update
 			FragmentLocking.clearLockInCurrentTransaction(context, originalFragment);

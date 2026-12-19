@@ -61,8 +61,8 @@ public class NormaliseFragments extends RequestHandler {
 				try {
 					java.time.LocalDate.of(year, month, day);
 				} catch (java.time.DateTimeException invalidDate) {
-					throw RpcStatusException.badRequest(DiariesReasons.DATE_INVALID, String.valueOf(year),
-							String.valueOf(month), String.valueOf(day));
+					throw RpcStatusException.badRequest(DiariesReasons.DATE_INVALID,
+							String.format("%04d-%02d-%02d", year, month, day));
 				}
 			} else {
 				if (args.containsKey("diaryId")) throw RpcStatusException.badRequest(DiariesReasons.ANNUAL_NO_PAGE);

@@ -61,22 +61,22 @@ public class DeleteMarquee extends RequestHandler {
 			Long fragmentId = ownerHint.getFragment().getId();
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", fragmentId).getResultList().isEmpty())
-				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(fragmentId));
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, fragmentId);
 			marquee = context.inflateMarquee(id);
 			fragment = marquee.getFragment();
 			FragmentLocking.requireMarqueeCompatible(fragment);
 			if (fragment.getType() == com.rsmaxwell.diaries.responder.model.FragmentType.IMAGE) {
 				if (!args.containsKey("version") || !marquee.getVersion().equals(Utilities.getLong(args, "version")))
-					throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(fragment.getId()));
+					throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, fragment.getId());
 			} else if (args.containsKey("version") && !marquee.getVersion().equals(Utilities.getLong(args, "version")))
-				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(fragment.getId()));
+				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, fragment.getId());
 			if (fragment.getPageId() == null || marquee.getPage() == null
 					|| !fragment.getPageId().equals(marquee.getPage().getId()))
 				throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 
 			FragmentLocking.requireLockedByCaller(fragment, claims);
 			int marqueeCount = marqueeRepository.delete(marquee);
-			if (marqueeCount != 1) throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(fragment.getId()));
+			if (marqueeCount != 1) throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, fragment.getId());
 
 			FragmentLocking.clearLockInCurrentTransaction(context, fragment);
 

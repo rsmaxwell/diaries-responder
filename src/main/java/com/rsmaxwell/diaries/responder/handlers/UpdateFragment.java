@@ -76,7 +76,7 @@ public class UpdateFragment extends RequestHandler {
 			// Serialize the version/owner check with other writes to this Fragment.
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", id).getResultList().isEmpty())
-				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(id));
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, id);
 
 			// (1) load original from DB (includes current lock state)
 			originalFragment = context.inflateFragment(id);
@@ -131,7 +131,7 @@ public class UpdateFragment extends RequestHandler {
 			// (6) save to database
 			int count = fragmentRepository.update(incomingFragment);
 			if (count != 1) {
-				throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(id));
+				throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, id);
 			}
 
 			// Normalise every affected date in the same transaction. This covers both a
@@ -222,7 +222,9 @@ public class UpdateFragment extends RequestHandler {
 		try {
 			fragment.setImage(context.lockImageForFragmentWrite(imageId));
 		} catch (IllegalArgumentException missing) {
-			throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, String.valueOf(imageId));
+			// 0090-CHG: inserts are never null.
+			throw imageId == null ? RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID)
+					: RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, imageId);
 		}
 	}
 

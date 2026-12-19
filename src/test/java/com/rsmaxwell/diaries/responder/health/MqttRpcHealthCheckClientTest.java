@@ -20,7 +20,7 @@ class MqttRpcHealthCheckClientTest {
 	@Test
 	void decodesStatusPropertyAndPayloadUsingResponderWireContract() throws Exception {
 		MqttMessage message = responseMessage(
-				"{\"code\":200,\"reason\":\"success\",\"values\":[]}",
+				"{\"code\":200,\"reason\":\"success\",\"inserts\":[]}",
 				"{\"status\":\"UP\"}");
 
 		Response response = MqttRpcHealthCheckClient.decodeResponse(message);
@@ -43,7 +43,7 @@ class MqttRpcHealthCheckClientTest {
 	@Test
 	void preservesRpcErrorStatusWithEmptyPayload() throws Exception {
 		MqttMessage message = responseMessage(
-				"{\"code\":500,\"reason\":\"unexpectedError\",\"values\":[]}",
+				"{\"code\":500,\"reason\":\"unexpectedError\",\"inserts\":[]}",
 				"null");
 
 		Response response = MqttRpcHealthCheckClient.decodeResponse(message);

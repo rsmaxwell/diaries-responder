@@ -38,14 +38,14 @@ public class Field {
 
 	public Field min(int limit) {
 		if (value.length() < limit) {
-			throw RpcStatusException.badRequest(DiariesReasons.FIELD_TOO_SHORT, name, String.valueOf(limit));
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_TOO_SHORT, name, limit);
 		}
 		return this;
 	}
 
 	public Field max(int limit) {
 		if (value.length() > limit) {
-			throw RpcStatusException.badRequest(DiariesReasons.FIELD_TOO_LONG, name, String.valueOf(limit));
+			throw RpcStatusException.badRequest(DiariesReasons.FIELD_TOO_LONG, name, limit);
 		}
 		return this;
 	}

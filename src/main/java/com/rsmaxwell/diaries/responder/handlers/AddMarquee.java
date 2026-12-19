@@ -57,12 +57,12 @@ public class AddMarquee extends RequestHandler {
             // Prevent concurrent attach/delete/version updates bypassing uniqueness checks.
             if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
                     .setParameter("id", fragmentId).getResultList().isEmpty())
-                throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(fragmentId));
+                throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, fragmentId);
             fragment = context.inflateFragment(fragmentId);
             page = context.inflatePage(pageId);
             FragmentLocking.requireMarqueeCompatible(fragment);
             if (context.getMarqueeRepository().findByFragment(fragment).isPresent())
-                throw RpcStatusException.conflict(DiariesReasons.MARQUEE_EXISTS, String.valueOf(fragmentId));
+                throw RpcStatusException.conflict(DiariesReasons.MARQUEE_EXISTS, fragmentId);
             if (fragment.getPageId() != null && !fragment.getPageId().equals(pageId))
                 throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 
@@ -70,11 +70,11 @@ public class AddMarquee extends RequestHandler {
                 FragmentLocking.requireLockedByCaller(fragment, claims);
                 if (!args.containsKey("fragmentVersion") ||
                         !fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
-                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(fragmentId));
+                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
             } else if (args.containsKey("fragmentVersion")) {
                 // Optional old-type version check: no change to legacy callers that omit it.
                 if (!fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
-                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(fragmentId));
+                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
             }
             savedMarquee = Marquee.builder().fragment(fragment)
                     .x(x).y(y).width(width).height(height).version(0L).build();
@@ -89,7 +89,7 @@ public class AddMarquee extends RequestHandler {
                 fragment.setLock(null);
             }
             if (context.getFragmentRepository().update(fragment) != 1)
-                throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(fragmentId));
+                throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
             Long marqueeId = context.getMarqueeRepository().save(savedMarquee);
             savedMarquee.setId(marqueeId);
             tx.commit();

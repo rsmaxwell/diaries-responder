@@ -24,7 +24,7 @@ public class ResolvedFragmentState {
 	public void validateForWrite() {
 		if (fragment.getType() == FragmentType.IMAGE) {
 			if (fragment.getImageId() != null && getImage() == null)
-				throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, String.valueOf(fragment.getImageId()));
+				throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, fragment.getImageId());
 		} else if (fragment.getType() == FragmentType.TEXT) {
 			if (fragment.getImageLinkUrl() != null) throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
 			if (fragment.getImageId() != null) throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);

@@ -226,12 +226,12 @@ class FragmentLifecycleContractTest {
         Map<String, Object> nullId = new HashMap<>(); nullId.put("id", null);
         RpcStatusException nullError = assertThrows(RpcStatusException.class,
                 () -> new LockFragment().handleRequest(context, nullId, auth(42L, "mine")));
-        assertEquals(400, nullError.getStatus().code()); assertEquals("argumentNull", nullError.getReason()); assertEquals(List.of("id"), nullError.getValues());
+        assertEquals(400, nullError.getStatus().code()); assertEquals("argumentNull", nullError.getReason()); assertEquals(List.of("id"), nullError.getInserts());
         RpcStatusException typeError = assertThrows(RpcStatusException.class,
                 () -> new LockFragment().handleRequest(context, Map.of("id", "abc"), auth(42L, "mine")));
         assertEquals(400, typeError.getStatus().code());
         assertEquals("argumentWrongType", typeError.getReason());
-        assertEquals(List.of("id", "number", "string"), typeError.getValues());
+        assertEquals(List.of("id", "number", "string"), typeError.getInserts());
         assertNull(rows.get(231L).getLock()); assertEquals(published, publications.size());
     }
     @Test void saveAfterExpiryNeedsTheLockAgainAndStillChecksTheVersion() throws Exception {

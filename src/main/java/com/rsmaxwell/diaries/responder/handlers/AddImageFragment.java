@@ -48,7 +48,7 @@ public class AddImageFragment extends RequestHandler {
             BigDecimal sequence = number(args.get("sequence")).setScale(4);
             if (sequence.precision() > 10) throw RpcStatusException.badRequest(DiariesReasons.SEQUENCE_INVALID);
             if (!(args.get("text") instanceof String text) || text.length() > 4096)
-                throw RpcStatusException.badRequest(DiariesReasons.TEXT_TOO_LONG, "4096");
+                throw RpcStatusException.badRequest(DiariesReasons.TEXT_TOO_LONG, 4096);
             Long imageId = args.get("imageId") == null ? null : positiveId(args.get("imageId"));
             // Caller type/marquee/id fields cannot override server-authoritative identity.
             candidate = Fragment.builder().version(0L).type(FragmentType.IMAGE).placement(FragmentPlacement.DATED).persistedImageId(imageId)
@@ -64,7 +64,7 @@ public class AddImageFragment extends RequestHandler {
         try {
             candidate.setPage(context.inflatePage(pageId));
         } catch (Exception missingPage) {
-            throw RpcStatusException.badRequest(DiariesReasons.PAGE_NOT_FOUND, String.valueOf(pageId));
+            throw RpcStatusException.badRequest(DiariesReasons.PAGE_NOT_FOUND, pageId);
         }
         FragmentCreationResult creation;
         try {
@@ -72,7 +72,9 @@ public class AddImageFragment extends RequestHandler {
         } catch (RpcStatusException status) {
             throw status;
         } catch (IllegalArgumentException invalidReference) {
-            throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, String.valueOf(candidate.getImageId()));
+            // 0090-CHG: inserts are never null.
+            throw candidate.getImageId() == null ? RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID)
+                    : RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, candidate.getImageId());
         } catch (Exception failure) {
             log.error("Unable to save IMAGE Fragment (pageId={}, date={}-{}-{}, imageId={})",
                     pageId, candidate.getYear(), candidate.getMonth(), candidate.getDay(), candidate.getImageId(), failure);
@@ -85,7 +87,7 @@ public class AddImageFragment extends RequestHandler {
         } catch (Exception failure) {
             log.error("Fragment {} was saved, but retained publication failed; do not repeat creation blindly",
                     saved.getId(), failure);
-            throw RpcStatusException.internalError(DiariesReasons.FRAGMENT_PUBLISH_FAILED, String.valueOf(saved.getId()));
+            throw RpcStatusException.internalError(DiariesReasons.FRAGMENT_PUBLISH_FAILED, saved.getId());
         }
         return Response.success(dto);
     }

@@ -47,7 +47,7 @@ public class DeleteImage extends RequestHandler {
             var deleted = service.delete(canonical, deletionPublication(context));
             return Response.success(Map.of("id", deleted.id(), "relativePath", deleted.relativePath(), "deleted", true));
         } catch (ImageCatalogueService.ImageNotFoundException failure) {
-            throw RpcStatusException.notFound(DiariesReasons.IMAGE_NOT_FOUND, canonical);
+            throw RpcStatusException.notFound(DiariesReasons.IMAGE_NAME_NOT_FOUND, canonical);
         } catch (ImageCatalogueService.ImageFileConflictException failure) {
             throw RpcStatusException.conflict(DiariesReasons.IMAGE_FILE_MISSING, canonical);
         } catch (ImageCatalogueService.InvalidImagePathException failure) {

@@ -44,7 +44,7 @@ public class UploadFile extends RequestHandler {
         boolean overwrite = Utilities.getBooleanOrDefault(args, "overwrite", false);
         String checksum = Utilities.getStringOrDefault(args, "sha256", null);
         if (checksum != null && checksum.isBlank()) checksum = null;
-        if (size == null || size < 0 || size > MAX_BYTES) throw RpcStatusException.badRequest(DiariesReasons.FILE_SIZE_INVALID, String.valueOf(MAX_BYTES / (1024 * 1024)));
+        if (size == null || size < 0 || size > MAX_BYTES) throw RpcStatusException.badRequest(DiariesReasons.FILE_SIZE_INVALID, MAX_BYTES / (1024 * 1024));
         if (type == null || !TYPES.contains(type.toLowerCase(Locale.ROOT))) throw RpcStatusException.badRequest(DiariesReasons.FILE_TYPE_UNSUPPORTED, type == null ? "" : type);
         // Bound the encoded input before allocating another copy. Whitespace is not valid basic base64.
         if (bytes == null || bytes.length() > 4 * ((MAX_BYTES + 2) / 3)
@@ -95,7 +95,7 @@ public class UploadFile extends RequestHandler {
                     "Image {} committed; retained publication failed. Database replay is required; retry will conflict.",
                     failure.committedImage().getId(), failure);
             throw RpcStatusException.internalError(DiariesReasons.IMAGE_PUBLISH_FAILED,
-                    String.valueOf(failure.committedImage().getId()));
+                    failure.committedImage().getId());
         } catch (ImageCatalogueService.RecoveryRequiredException failure) {
             org.slf4j.LoggerFactory.getLogger(UploadFile.class).error(
                     "Image upload requires recovery: target={}, backup={}", failure.target(), failure.backup());

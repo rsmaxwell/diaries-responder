@@ -64,14 +64,14 @@ public class DeleteFragment extends RequestHandler {
 			Long id = Utilities.getLong(args, "id");
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", id).getResultList().isEmpty())
-				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(id));
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, id);
 			var state = context.resolveFragmentState(context.inflateFragment(id));
 			fragment = state.getFragment();
 			marquee = state.getMarquee();
 			if (marquee != null && marqueeRepository.delete(marquee) != 1)
-				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, String.valueOf(id));
+				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, id);
 			if (context.deleteFragment(fragment) != 1)
-				throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, String.valueOf(id));
+				throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, id);
 
 			// Deletion changes the chronology just like a drag/drop move. Close the
 			// resulting gap in the same transaction so the database never commits a

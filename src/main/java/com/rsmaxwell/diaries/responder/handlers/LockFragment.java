@@ -59,7 +59,7 @@ public class LockFragment extends RequestHandler {
 			Long id = Utilities.getLong(args, "id");
 			if (em.createNativeQuery("select id from fragment where id = :id for update", Long.class)
 					.setParameter("id", id).getResultList().isEmpty())
-				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, String.valueOf(id));
+				throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_NOT_FOUND, id);
 			fragment = context.inflateFragment(id);
 
 			// get the fields needed to make the lock

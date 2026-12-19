@@ -45,7 +45,7 @@ public class Register extends RequestHandler {
 			person = validate(personRepository, args);
 		} catch (RpcStatusException refused) {
 			// 0084-DEF, 0088-FEAT: the reply's status carries a code and values for the Editor to word.
-			log.info("Register: refused: {} {}", refused.getReason(), refused.getValues());
+			log.info("Register: refused: {} {}", refused.getReason(), refused.getInserts());
 			return Response.status(refused.getStatus(), null);
 		} catch (Exception e) {
 			// 0084-DEF (F4): for example the username lookup failed; detail logged, never sent.

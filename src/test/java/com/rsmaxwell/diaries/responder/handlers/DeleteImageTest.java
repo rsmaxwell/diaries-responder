@@ -57,10 +57,11 @@ class DeleteImageTest {
             }
         };
     }
-    void status(int code, Map<String,Object> args, List<UserProperty> auth) {
+    RpcStatusException status(int code, Map<String,Object> args, List<UserProperty> auth) {
         var failure = assertThrows(RpcStatusException.class, () -> handler().handleRequest(context, args, auth));
         assertEquals(code, failure.getStatus().code());
         assertFalse(failure.getMessage().contains(root.toString()));
+        return failure;
     }
     @Test void successAndRepeatMatchContract() throws Exception {
         var response = handler().handleRequest(context, args(), token("EDITOR","ACTIVE",5));
@@ -92,7 +93,10 @@ class DeleteImageTest {
         assertNotNull(row); assertFalse(Files.exists(root.resolve("files/.image-staging")));
     }
     @Test void notCataloguedDoesNotDeleteGenericFile() throws Exception {
-        row=null; status(404,args(),token("EDITOR","ACTIVE",5));
+        row=null; var missing=status(404,args(),token("EDITOR","ACTIVE",5));
+        // 0090-CHG: a file name, so the string-typed code.
+        assertEquals("imageNameNotFound", missing.getReason());
+        assertTrue(missing.getInserts().get(0) instanceof String);
         assertEquals("original",Files.readString(root.resolve("files/diary/images/image.png")));
     }
     @Test void missingAndDirectoryTargetsConflict() throws Exception {

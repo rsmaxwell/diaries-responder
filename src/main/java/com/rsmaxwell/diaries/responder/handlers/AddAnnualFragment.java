@@ -44,14 +44,14 @@ public class AddAnnualFragment extends RequestHandler {
                     || args.containsKey("diaryId"))
                 throw RpcStatusException.badRequest(DiariesReasons.ANNUAL_NO_PAGE);
             int year = decimal(args.get("year")).intValueExact();
-            if (year < 1 || year > 9999) throw RpcStatusException.badRequest(DiariesReasons.YEAR_INVALID, String.valueOf(year));
+            if (year < 1 || year > 9999) throw RpcStatusException.badRequest(DiariesReasons.YEAR_INVALID, year);
             FragmentPlacement placement = FragmentPlacement.valueOf(string(args.get("placement")));
             if (placement == FragmentPlacement.DATED) throw RpcStatusException.badRequest(DiariesReasons.DATED_NEEDS_PAGE);
             FragmentType type = FragmentType.valueOf(string(args.get("type")));
             BigDecimal sequence = decimal(args.get("sequence")).setScale(4);
             if (sequence.precision() > 10) throw RpcStatusException.badRequest(DiariesReasons.SEQUENCE_INVALID);
             String text = string(args.get("text"));
-            if (text.length() > 4096) throw RpcStatusException.badRequest(DiariesReasons.TEXT_TOO_LONG, "4096");
+            if (text.length() > 4096) throw RpcStatusException.badRequest(DiariesReasons.TEXT_TOO_LONG, 4096);
             Long imageId = args.get("imageId") == null ? null : positiveId(args.get("imageId"));
             if (type == FragmentType.TEXT && (imageId != null || args.containsKey("imageLinkUrl")))
                 throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
@@ -85,7 +85,7 @@ public class AddAnnualFragment extends RequestHandler {
         } catch (Exception publishFailure) {
             log.error("Annual Fragment {} was saved, but retained publication failed; do not repeat creation blindly",
                     dto.getId(), publishFailure);
-            throw RpcStatusException.internalError(DiariesReasons.FRAGMENT_PUBLISH_FAILED, String.valueOf(dto.getId()));
+            throw RpcStatusException.internalError(DiariesReasons.FRAGMENT_PUBLISH_FAILED, dto.getId());
         }
         return Response.success(dto);
     }

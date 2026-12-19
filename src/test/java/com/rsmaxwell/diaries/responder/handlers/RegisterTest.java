@@ -113,8 +113,8 @@ class RegisterTest {
 		Map<String, Object> args = args();
 		args.put("knownas", "Al");
 		Response response = register(args);
-		refused(response, Status.of(400, "fieldTooShort", "knownas", "3"));
-		assertEquals("{\"code\":400,\"reason\":\"fieldTooShort\",\"values\":[\"knownas\",\"3\"]}",
+		refused(response, Status.of(400, "fieldTooShort", "knownas", 3));
+		assertEquals("{\"code\":400,\"reason\":\"fieldTooShort\",\"inserts\":[\"knownas\",3]}",
 				new ObjectMapper().writeValueAsString(response.status()));
 		assertTrue(persisted.isEmpty());
 	}
@@ -126,7 +126,7 @@ class RegisterTest {
 		assertEquals(200, register(args).status().code());
 
 		args.put("password", "p".repeat(65));
-		refused(register(args), Status.of(400, "fieldTooLong", "password", "64"));
+		refused(register(args), Status.of(400, "fieldTooLong", "password", 64));
 	}
 
 	@Test
@@ -145,7 +145,7 @@ class RegisterTest {
 
 		args = args();
 		args.put("username", "x".repeat(21));
-		refused(register(args), Status.of(400, "fieldTooLong", "username", "20"));
+		refused(register(args), Status.of(400, "fieldTooLong", "username", 20));
 
 		existing = true;
 		refused(register(args()), Status.of(400, "alreadyRegistered"));

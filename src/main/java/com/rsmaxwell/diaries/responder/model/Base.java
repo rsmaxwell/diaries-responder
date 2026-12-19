@@ -34,8 +34,11 @@ public abstract class Base {
 
 	public void checkAndIncrementVersion(Base other) throws Exception {
 		if (!Objects.equals(version, other.version)) {
-			throw RpcStatusException.badRequest(DiariesReasons.STALE_VERSION, String.valueOf(version),
-					String.valueOf(other.version));
+			// 0090-CHG: inserts are never null; a missing version is a missing argument.
+			if (version == null || other.version == null) {
+				throw RpcStatusException.badRequest(com.rsmaxwell.mqtt.rpc.common.Reasons.ARGUMENT_MISSING, "version");
+			}
+			throw RpcStatusException.badRequest(DiariesReasons.STALE_VERSION, version, other.version);
 		}
 
 		version += 1;
