@@ -128,6 +128,7 @@ public class Responder {
 		messageHandler.putHandler("lockFragment", new LockFragment());
 		messageHandler.putHandler("unlockFragment", new UnlockFragment());
 		messageHandler.putHandler("deleteFragment", new DeleteFragment());
+		messageHandler.putHandler("getAdjacentFragment", new com.rsmaxwell.diaries.responder.handlers.GetAdjacentFragment());
 		messageHandler.putHandler("deleteMarquee", new DeleteMarquee());
 		messageHandler.putHandler("uploadFile", new UploadFile());
 		messageHandler.putHandler("listFiles", new ListFiles());

@@ -249,6 +249,7 @@ updateFragment
 lockFragment
 unlockFragment
 deleteFragment
+getAdjacentFragment
 deleteMarquee
 uploadFile
 listFiles
