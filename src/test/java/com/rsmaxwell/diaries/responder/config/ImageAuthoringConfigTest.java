@@ -19,7 +19,7 @@ class ImageAuthoringConfigTest {
     @Test void serviceRejectsMalformedImageCreationWithoutAConfigurationGate() {
         var context = new DiaryContext();
         context.setConfig(null);
-        assertThrows(IllegalArgumentException.class, () -> context.saveImageFragment(null));
+        assertThrows(IllegalArgumentException.class, () -> context.saveFragment(null, null));
     }
 
     @Test void retiredPropertiesMustBeRemovedFromLocalJson() {

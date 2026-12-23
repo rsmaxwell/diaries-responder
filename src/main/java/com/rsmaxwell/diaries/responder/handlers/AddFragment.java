@@ -14,7 +14,6 @@ import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Page;
@@ -24,6 +23,7 @@ import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
 import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.diaries.responder.utilities.FragmentCreationResult;
 import com.rsmaxwell.diaries.responder.utilities.FragmentSequenceNormaliser;
+import com.rsmaxwell.diaries.responder.utilities.ImageLinkWritePolicy;
 import com.rsmaxwell.mqtt.rpc.common.Response;
 import com.rsmaxwell.mqtt.rpc.common.Utilities;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -63,13 +63,27 @@ public class AddFragment extends RequestHandler {
 			BigDecimal sequence = Utilities.getBigDecimal(args, "sequence").setScale(4);
 			String text = Utilities.getString(args, "text");
 
-			Double x = Utilities.getDouble(args, "x");
-			Double y = Utilities.getDouble(args, "y");
-			Double width = Utilities.getDouble(args, "width");
-			Double height = Utilities.getDouble(args, "height");
+			if (text != null && text.length() > 4096)
+				throw RpcStatusException.badRequest(DiariesReasons.TEXT_TOO_LONG, 4096);
 
-			width = Math.max(width, MIN_MARQUEE_SIZE);
-			height = Math.max(height, MIN_MARQUEE_SIZE);
+			// 0093-CHG: one fragment kind. The Marquee (all four of x, y, width, height),
+			// the catalogue Image and the image link are each optional.
+			boolean anyGeometry = args.containsKey("x") || args.containsKey("y")
+					|| args.containsKey("width") || args.containsKey("height");
+			boolean withMarquee = anyGeometry && (args.get("x") != null || args.get("y") != null
+					|| args.get("width") != null || args.get("height") != null);
+			Double x = null, y = null, width = null, height = null;
+			if (withMarquee) {
+				x = Utilities.getDouble(args, "x");
+				y = Utilities.getDouble(args, "y");
+				width = Math.max(Utilities.getDouble(args, "width"), MIN_MARQUEE_SIZE);
+				height = Math.max(Utilities.getDouble(args, "height"), MIN_MARQUEE_SIZE);
+			}
+			Long imageId = args.get("imageId") == null ? null : Utilities.getLong(args, "imageId");
+			if (imageId != null && imageId <= 0)
+				throw RpcStatusException.badRequest(DiariesReasons.ID_INVALID, "imageId");
+			if (args.containsKey("clearImageLinkUrl"))
+				throw RpcStatusException.badRequest(DiariesReasons.IMAGE_LINK_CLEAR_INVALID);
 
 			page = context.inflatePage(pageId);
 
@@ -85,16 +99,17 @@ public class AddFragment extends RequestHandler {
                     .sequence(sequence)
                     .text(text)
 					.pageId(pageId)
-					.type(FragmentType.TEXT)
+					.imageId(imageId)
                     .placement(FragmentPlacement.DATED)
                     .version(version)
                     .build();
 			//@formatter:on
 
 			fragment = new Fragment(page, fragmentDTO);
+			ImageLinkWritePolicy.apply(args, fragment);
 
 			//@formatter:off			
-			marquee = Marquee.builder()
+			marquee = !withMarquee ? null : Marquee.builder()
 					.id(id)
 					.fragment(fragment)
 					.x(x)
@@ -118,9 +133,13 @@ public class AddFragment extends RequestHandler {
 		// sequence gaps or fractional insertion numbers.
 		FragmentCreationResult creation;
 		try {
-			creation = context.saveMarqueeFragmentAndNormalise(fragment, marquee);
+			creation = context.saveFragmentAndNormalise(fragment, marquee);
 		} catch (RpcStatusException e) {
 			throw e;
+		} catch (IllegalArgumentException invalidReference) {
+			// 0090-CHG: inserts are never null.
+			throw fragment.getImageId() == null ? RpcStatusException.badRequest(DiariesReasons.FRAGMENT_DETAILS_INVALID)
+					: RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_FOUND, fragment.getImageId());
 		} catch (Exception e) {
 			throw RpcStatusException.unexpected(e);
 		}
@@ -134,8 +153,10 @@ public class AddFragment extends RequestHandler {
 		FragmentSequenceNormaliser.publishCreation(context, creation);
 		FragmentPublishDTO fragmentPublishDTO = new FragmentPublishDTO(savedFragment, savedMarquee);
 
-		MarqueePublishDTO marqueePublishDTO = new MarqueePublishDTO(savedMarquee);
-		marqueePublishDTO.publish(client, page.getDiary().getId());
+		if (savedMarquee != null) {
+			MarqueePublishDTO marqueePublishDTO = new MarqueePublishDTO(savedMarquee);
+			marqueePublishDTO.publish(client, page.getDiary().getId());
+		}
 
 		return Response.success(fragmentPublishDTO);
 	}

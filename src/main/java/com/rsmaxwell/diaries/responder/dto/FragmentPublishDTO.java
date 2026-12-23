@@ -15,7 +15,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.responder.model.Base;
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.model.Marquee;
@@ -46,7 +45,6 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 	private Long pageId;
 	private Long diaryId;
 	private FragmentPlacement placement;
-	private FragmentType type;
 	/** Optional reusable Image reference, published explicitly even when null. */
 	private Long imageId;
 	/** Explicit null is retained so consumers clear stale navigation links. */
@@ -72,7 +70,6 @@ public class FragmentPublishDTO extends Base implements Jsonable {
 		this.pageId = fragment.getPageId();
 		this.diaryId = fragment.getDiaryId();
 		this.placement = fragment.getPlacement();
-		this.type = fragment.getType();
 		this.imageId = fragment.getImageId();
 		this.imageLinkUrl = fragment.getImageLinkUrl();
 

@@ -5,7 +5,6 @@ import java.net.URISyntaxException;
 import java.util.Map;
 
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 /** Three-state external image link writer: omission PRESERVEs, value SETs, true CLEARs. */
@@ -39,8 +38,6 @@ public final class ImageLinkWritePolicy {
         boolean supplied = args.containsKey("imageLinkUrl");
         boolean clear = args.containsKey("clearImageLinkUrl");
         if (!supplied && !clear) return;
-        if (fragment.getType() != FragmentType.IMAGE)
-            throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
         if (supplied == clear) // Both fields are forbidden (and false clear is never a valid request).
             throw RpcStatusException.badRequest(DiariesReasons.IMAGE_LINK_CONFLICT);
         if (clear && !Boolean.TRUE.equals(args.get("clearImageLinkUrl")))

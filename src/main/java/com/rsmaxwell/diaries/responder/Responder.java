@@ -119,7 +119,6 @@ public class Responder {
 		messageHandler.putHandler("normaliseFragments", new NormaliseFragments());
 		messageHandler.putHandler("updatePage", new UpdatePage());
 		messageHandler.putHandler("updateDiary", new UpdateDiary());
-		messageHandler.putHandler("addImageFragment", new com.rsmaxwell.diaries.responder.handlers.AddImageFragment());
 		messageHandler.putHandler("addFragment", new AddFragment());
 		messageHandler.putHandler("addAnnualFragment", new com.rsmaxwell.diaries.responder.handlers.AddAnnualFragment());
 		messageHandler.putHandler("addMarquee", new AddMarquee());

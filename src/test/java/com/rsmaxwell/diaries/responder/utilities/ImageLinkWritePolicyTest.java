@@ -4,11 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 class ImageLinkWritePolicyTest {
-    private Fragment image() { Fragment f = new Fragment(); f.setType(FragmentType.IMAGE); return f; }
+    private Fragment image() { return new Fragment(); }
 
     @Test void preserveSetClearAndExplicitCombinedNullImageDoNotLoseLink() throws Exception {
         Fragment f=image();
@@ -51,10 +50,11 @@ class ImageLinkWritePolicyTest {
         assertNull(f.getImageLinkUrl());
     }
 
-    @Test void nonImageCannotAcquireLinkAndValidUrlPreservesEncodedPath() throws Exception {
-        Fragment f=new Fragment(); f.setType(FragmentType.TEXT);
-        assertThrows(RpcStatusException.class,()->ImageLinkWritePolicy.apply(
-                Map.of("imageLinkUrl","https://good.invalid"),f));
+    @Test void anyFragmentMayAcquireLinkAndValidUrlPreservesEncodedPath() throws Exception {
+        // 0093-CHG: one fragment kind; any fragment may hold a link.
+        Fragment f=new Fragment();
+        ImageLinkWritePolicy.apply(Map.of("imageLinkUrl","https://good.invalid"),f);
+        assertEquals("https://good.invalid",f.getImageLinkUrl());
         assertEquals("http://example.invalid/a?x=1&y=%C3%A9#z",
                 ImageLinkWritePolicy.validate("http://example.invalid/a?x=1&y=%C3%A9#z"));
     }

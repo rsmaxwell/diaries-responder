@@ -26,7 +26,7 @@ import com.rsmaxwell.mqtt.rpc.responder.MessageHandler;
 import com.rsmaxwell.mqtt.rpc.responder.RequestHandler;
 
 /**
- * 0087-DEF: the {@code imageId:null} contract of addImageFragment / updateFragment ("clear the
+ * 0087-DEF: the {@code imageId:null} contract of addFragment / updateFragment ("clear the
  * Image") over the ordinary mqtt-rpc dispatcher (0.0.11 keeps null arguments). Replaces the tests
  * of the removed ImageFragmentMessageHandler adapter (ImageFragmentMessageHandlerTest, 0025, and
  * ImageFragmentSummaryTest, 0082) with the same checks against the library.
@@ -73,7 +73,7 @@ class ImageNullContractTest {
 		};
 		dispatcher.setPublisherClient(publisher);
 		dispatcher.setContext("context");
-		for (String function : List.of("addImageFragment", "updateFragment", "other")) {
+		for (String function : List.of("addFragment", "updateFragment", "other")) {
 			RequestHandler handler = new RequestHandler() {
 				@Override
 				public Response handleRequest(Object context, Map<String, Object> args, List<UserProperty> properties)
@@ -114,7 +114,7 @@ class ImageNullContractTest {
 
 	@Test
 	void explicitNullReachesBothImageHandlersWithOriginalPropertiesAndReplyContract() throws Exception {
-		for (String function : List.of("addImageFragment", "updateFragment")) {
+		for (String function : List.of("addFragment", "updateFragment")) {
 			var args = new HashMap<String, Object>();
 			args.put("imageId", null);
 			args.put("id", 123);
@@ -180,12 +180,12 @@ class ImageNullContractTest {
 		var args = new HashMap<String, Object>();
 		args.put("imageId", null);
 		args.put("id", 5);
-		dispatcher.messageArrived("diaries/rpc/request", request("addImageFragment", args));
+		dispatcher.messageArrived("diaries/rpc/request", request("addFragment", args));
 
 		assertEquals(1, summaries.size(), summaries.toString());
 		Summary summary = summaries.get(0);
-		assertEquals("addImageFragment", summary.function());
-		assertSame(handlers.get("addImageFragment"), summary.handler());
+		assertEquals("addFragment", summary.function());
+		assertSame(handlers.get("addFragment"), summary.handler());
 		assertTrue(summary.argNames().containsAll(List.of("imageId", "id")));
 		assertEquals("fixture/reply", summary.responseTopic());
 		assertEquals(200, summary.status());

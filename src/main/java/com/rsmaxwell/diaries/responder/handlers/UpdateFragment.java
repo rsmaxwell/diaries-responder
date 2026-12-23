@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
 import org.eclipse.paho.mqttv5.common.packet.UserProperty;
@@ -99,7 +98,6 @@ public class UpdateFragment extends RequestHandler {
 		        .pageId(originalFragment.getPageId())
                 .diaryId(originalFragment.getDiaryId())
                 .placement(originalFragment.getPlacement())
-		        .type(originalFragment.getType())
 		        .imageId(originalFragment.getImageId())
 		        .imageLinkUrl(originalFragment.getImageLinkUrl())
 		        .lock(originalLock) // carry lock forward so we can clear it after version bump
@@ -121,8 +119,11 @@ public class UpdateFragment extends RequestHandler {
 			// Preserve the loaded Image reference when imageId was omitted.
 			if (originalFragment.getImage() != null) incomingFragment.setImage(originalFragment.getImage());
 			applyImageSelection(context, args, incomingFragment);
+			// 0093-CHG: clearing the Image also clears its link, unless this request sets one (then refused below).
+			if (args.containsKey("imageId") && args.get("imageId") == null) incomingFragment.setImageLinkUrl(null);
 			ImageLinkWritePolicy.apply(args, incomingFragment);
-			if (incomingFragment.getType() == FragmentType.IMAGE)
+			// 0093-CHG: any fragment may hold an Image and a link; validate whenever it does.
+			if (incomingFragment.getImageId() != null || incomingFragment.getImageLinkUrl() != null)
 				context.resolveFragmentState(incomingFragment).validateForWrite();
 
 			// (5) release the lock after successful update
@@ -206,17 +207,9 @@ public class UpdateFragment extends RequestHandler {
             throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "year");
 		if (args.containsKey("marqueeId"))
 			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "marquee");
-		if (args.containsKey("type") && !Objects.equals(args.get("type"),
-				original.getType() == null ? null : original.getType().name()))
-			throw RpcStatusException.badRequest(DiariesReasons.FRAGMENT_FIELD_FIXED, "type");
 	}
 
 	static void applyImageSelection(DiaryContext context, Map<String, Object> args, Fragment fragment) throws Exception {
-		if (fragment.getType() != FragmentType.IMAGE) {
-			if (args.get("imageId") != null || fragment.getImageId() != null)
-				throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
-			return;
-		}
 		if (!args.containsKey("imageId")) return; // Preserve the persisted id, including during text-only edits.
 		Long imageId = args.get("imageId") == null ? null : positiveImageOrPageId("imageId", args.get("imageId"));
 		try {

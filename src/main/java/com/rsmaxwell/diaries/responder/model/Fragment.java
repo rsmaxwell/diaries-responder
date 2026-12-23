@@ -59,11 +59,6 @@ public class Fragment extends Base {
 	@Transient
 	private Long persistedPageId;
 
-	/** Nullable only while legacy image candidates are awaiting 0028 review. */
-	@Enumerated(EnumType.STRING)
-	@Column(name = "type", length = 16)
-	private FragmentType type;
-
 	@ManyToOne(optional = true)
 	@JoinColumn(name = "image_id")
 	private Image image;
@@ -132,7 +127,6 @@ public class Fragment extends Base {
 			this.month = f.getMonth();
 			this.day = f.getDay();
 			this.text = f.getText();
-			this.type = f.getType();
 			this.placement = f.getPlacement();
 			this.imageLinkUrl = f.getImageLinkUrl();
 		} else if (dto instanceof FragmentPublishDTO f) {
@@ -141,7 +135,6 @@ public class Fragment extends Base {
 			this.month = f.getMonth();
 			this.day = f.getDay();
 			this.text = f.getText();
-			this.type = f.getType();
 			this.placement = f.getPlacement();
 			this.imageLinkUrl = f.getImageLinkUrl();
 		} else {

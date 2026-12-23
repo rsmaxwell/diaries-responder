@@ -33,7 +33,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.LockModeType;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import org.slf4j.LoggerFactory;
 import lombok.Data;
 
@@ -98,68 +97,42 @@ public class DiaryContext {
 	}
 
 	/**
-	 * Low-level MARQUEE persistence helper retained for integration fixtures and
-	 * controlled seeding. Live RPC creation must use
-	 * {@link #saveMarqueeFragmentAndNormalise(Fragment, Marquee)} so chronology is
-	 * closed in the same operation.
+	 * Low-level persistence helper retained for integration fixtures and controlled
+	 * seeding. Live RPC creation must use
+	 * {@link #saveFragmentAndNormalise(Fragment, Marquee)} so chronology is closed in
+	 * the same operation. The Marquee is optional (0093-CHG).
 	 */
-	public ResolvedFragmentState saveMarqueeFragment(Fragment fragment, Marquee marquee) throws Exception {
-		requireNewFragment(fragment, FragmentType.TEXT);
-		if (marquee == null || marquee.getFragment() != fragment || marquee.getPage() != fragment.getPage())
-			throw new IllegalArgumentException("Marquee must use the candidate Fragment and Page");
-		new ResolvedFragmentState(fragment, marquee).validateForWrite();
+	public ResolvedFragmentState saveFragment(Fragment fragment, Marquee marquee) throws Exception {
+		requireNewFragment(fragment, marquee);
 		Fragment candidate = copyFragment(fragment);
-		Marquee candidateMarquee = Marquee.builder().fragment(candidate)
-				.x(marquee.getX()).y(marquee.getY()).width(marquee.getWidth()).height(marquee.getHeight())
-				.version(marquee.getVersion()).build();
+		Marquee candidateMarquee = copyMarquee(marquee, candidate);
 		return inOwnedTransaction(() -> {
+			candidate.setImage(lockImageForFragmentWrite(candidate.getImageId()));
+			ResolvedFragmentState state = new ResolvedFragmentState(candidate, candidateMarquee);
+			state.validateForWrite();
 			fragmentRepository.save(candidate);
-			marqueeRepository.save(candidateMarquee);
-			return new ResolvedFragmentState(candidate, candidateMarquee);
+			if (candidateMarquee != null) marqueeRepository.save(candidateMarquee);
+			return state;
 		});
 	}
 
 	/**
-	 * Create a MARQUEE Fragment and its Marquee, then normalise the affected date
-	 * before committing. This is the handler-facing creation path; the returned
-	 * state is reloaded after commit so its sequence/version are authoritative.
+	 * Create a DATED Fragment with an optional Marquee, optional catalogue Image and
+	 * optional image link, then normalise the affected date before committing. This
+	 * is the handler-facing creation path; the returned state is reloaded after
+	 * commit so its sequence/version are authoritative (0093-CHG: one fragment kind).
 	 */
-	public FragmentCreationResult saveMarqueeFragmentAndNormalise(Fragment fragment, Marquee marquee) throws Exception {
-		requireNewFragment(fragment, FragmentType.TEXT);
-		if (marquee == null || marquee.getFragment() != fragment || marquee.getPage() != fragment.getPage())
-			throw new IllegalArgumentException("Marquee must use the candidate Fragment and Page");
-		new ResolvedFragmentState(fragment, marquee).validateForWrite();
-
+	public FragmentCreationResult saveFragmentAndNormalise(Fragment fragment, Marquee marquee) throws Exception {
+		requireNewFragment(fragment, marquee);
 		Fragment candidate = copyFragment(fragment);
-		Marquee candidateMarquee = Marquee.builder().fragment(candidate)
-				.x(marquee.getX()).y(marquee.getY()).width(marquee.getWidth()).height(marquee.getHeight())
-				.version(marquee.getVersion()).build();
-
-		FragmentCreationResult persisted = inOwnedTransaction(() -> {
-			fragmentRepository.save(candidate);
-			marqueeRepository.save(candidateMarquee);
-			var normalised = FragmentSequenceNormaliser.normaliseDate(
-					fragmentRepository, candidate.getYear(), candidate.getMonth(), candidate.getDay());
-			return new FragmentCreationResult(new ResolvedFragmentState(candidate, candidateMarquee), normalised);
-		});
-
-		ResolvedFragmentState committed = resolveFragmentState(inflateFragment(persisted.getFragment().getId()));
-		return new FragmentCreationResult(committed, persisted.getNormalisedFragments());
-	}
-
-	/**
-	 * Create an IMAGE Fragment, then normalise the affected date before committing.
-	 * No Marquee is synthesised.
-	 */
-	public FragmentCreationResult saveImageFragmentAndNormalise(Fragment fragment) throws Exception {
-		requireNewFragment(fragment, FragmentType.IMAGE);
-		Fragment candidate = copyFragment(fragment);
+		Marquee candidateMarquee = copyMarquee(marquee, candidate);
 
 		FragmentCreationResult persisted = inOwnedTransaction(() -> {
 			candidate.setImage(lockImageForFragmentWrite(candidate.getImageId()));
-			ResolvedFragmentState state = new ResolvedFragmentState(candidate, null);
+			ResolvedFragmentState state = new ResolvedFragmentState(candidate, candidateMarquee);
 			state.validateForWrite();
 			fragmentRepository.save(candidate);
+			if (candidateMarquee != null) marqueeRepository.save(candidateMarquee);
 			var normalised = FragmentSequenceNormaliser.normaliseDate(
 					fragmentRepository, candidate.getYear(), candidate.getMonth(), candidate.getDay());
 			return new FragmentCreationResult(state, normalised);
@@ -167,24 +140,6 @@ public class DiaryContext {
 
 		ResolvedFragmentState committed = resolveFragmentState(inflateFragment(persisted.getFragment().getId()));
 		return new FragmentCreationResult(committed, persisted.getNormalisedFragments());
-	}
-
-	/**
-	 * Low-level IMAGE persistence helper retained for integration fixtures and
-	 * controlled seeding. Live RPC creation must use
-	 * {@link #saveImageFragmentAndNormalise(Fragment)} so chronology is closed in
-	 * the same operation.
-	 */
-	public ResolvedFragmentState saveImageFragment(Fragment fragment) throws Exception {
-		requireNewFragment(fragment, FragmentType.IMAGE);
-		Fragment candidate = copyFragment(fragment);
-		return inOwnedTransaction(() -> {
-			candidate.setImage(lockImageForFragmentWrite(candidate.getImageId()));
-			ResolvedFragmentState state = new ResolvedFragmentState(candidate, null);
-			state.validateForWrite();
-			fragmentRepository.save(candidate);
-			return state;
-		});
 	}
 
 	/** Create a Page-less PREAMBLE/EPILOGUE, normalising only its annual group. */
@@ -196,12 +151,9 @@ public class DiaryContext {
 		}
 		com.rsmaxwell.diaries.responder.model.FragmentOwnership.requireValid(
 				fragment.getPlacement(), fragment.getPageId(), fragment.getDiaryId(), fragment.getYear(), fragment.getMonth(), fragment.getDay(), null);
-		if (fragment.getType() != FragmentType.TEXT && fragment.getType() != FragmentType.IMAGE)
-			throw com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.badRequest(DiariesReasons.ANNUAL_FRAGMENT_TYPE);
 		Fragment candidate = copyFragment(fragment);
 		FragmentCreationResult persisted = inOwnedTransaction(() -> {
-			if (candidate.getType() == FragmentType.IMAGE)
-				candidate.setImage(lockImageForFragmentWrite(candidate.getImageId()));
+			candidate.setImage(lockImageForFragmentWrite(candidate.getImageId()));
 			new ResolvedFragmentState(candidate, null).validateForWrite();
 			fragmentRepository.save(candidate);
 			var normalised = FragmentSequenceNormaliser.normaliseAnnual(fragmentRepository,
@@ -212,13 +164,22 @@ public class DiaryContext {
 		return new FragmentCreationResult(committed, persisted.getNormalisedFragments());
 	}
 
-	private static void requireNewFragment(Fragment fragment, FragmentType type) {
-		if (fragment == null || fragment.getType() != type)
-			throw new IllegalArgumentException("Expected " + type + " Fragment");
+	private static void requireNewFragment(Fragment fragment, Marquee marquee) {
+		if (fragment == null)
+			throw new IllegalArgumentException("Fragment required");
 		if (fragment.getId() != null && fragment.getId() != 0)
 			throw new IllegalArgumentException("Creation requires a new Fragment");
 		if (fragment.getPage() == null || fragment.getPageId() == null || fragment.getPageId() <= 0)
 			throw new IllegalArgumentException("Fragment requires an existing Page");
+		if (marquee != null && (marquee.getFragment() != fragment || marquee.getPage() != fragment.getPage()))
+			throw new IllegalArgumentException("Marquee must use the candidate Fragment and Page");
+	}
+
+	private static Marquee copyMarquee(Marquee marquee, Fragment candidate) {
+		if (marquee == null) return null;
+		return Marquee.builder().fragment(candidate)
+				.x(marquee.getX()).y(marquee.getY()).width(marquee.getWidth()).height(marquee.getHeight())
+				.version(marquee.getVersion()).build();
 	}
 
 	private static Fragment copyFragment(Fragment fragment) {

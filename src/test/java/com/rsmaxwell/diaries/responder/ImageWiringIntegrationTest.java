@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.repositoryImpl.FragmentRepositoryImpl;
 import java.net.URI;
@@ -130,9 +129,9 @@ class ImageWiringIntegrationTest {
         try(var rpc=new Step12Rpc(broker,factory)) {
             var create=new HashMap<String,Object>(Map.of("pageId",page.getId(),"year",2095,"month",3,"day",13,"sequence",1,"text","Gate"));
             create.put("imageId",first.getId());
-            Long selected=rpc.call("addImageFragment",create).get("id").longValue();ids.add(selected);
+            Long selected=rpc.call("addFragment",create).get("id").longValue();ids.add(selected);
             create.put("imageId",null);create.put("sequence",2);
-            Long empty=rpc.call("addImageFragment",create).get("id").longValue();ids.add(empty);
+            Long empty=rpc.call("addFragment",create).get("id").longValue();ids.add(empty);
             new ImagePublishDTO(first).publish(rpc.publisher);
             String[] gateTopics={"diaries/fragments/"+selected,"diaries/fragments/"+empty,
                     "diaries/dates/2095/3/13/"+selected,"diaries/dates/2095/3/13/"+empty,"diaries/images/"+first.getId()};
@@ -184,7 +183,7 @@ class ImageWiringIntegrationTest {
                 new ImagePublishDTO(first).publish(rpc.publisher);new ImagePublishDTO(second).publish(rpc.publisher);
                 var args=new HashMap<String,Object>(Map.of("pageId",page.getId(),"year",2094,"month",3,"day",12,"sequence",30,"text","Live RPC"));
                 args.put("imageId",first.getId());
-                target=rpc.call("addImageFragment",args).get("id").longValue();ids.add(target);
+                target=rpc.call("addFragment",args).get("id").longValue();ids.add(target);
                 assertEquals(first.getId(),context.getFragmentRepository().findById(target).orElseThrow().getImageId());
                 assertTrue(context.getMarqueeRepository().findByFragmentId(target).isEmpty());
                 step12AssertRetained(broker,rpc.publisher,ids);
@@ -212,7 +211,7 @@ class ImageWiringIntegrationTest {
                     if(operation.equals("date"))assertFalse(step11RetainedSnapshot(broker,rpc.publisher).containsKey("diaries/dates/2094/3/12/"+target));
                 }
                 args.put("day",13);args.put("sequence",20);args.put("imageId",second.getId());
-                survivor=rpc.call("addImageFragment",args).get("id").longValue();ids.add(survivor);
+                survivor=rpc.call("addFragment",args).get("id").longValue();ids.add(survivor);
                 args.remove("imageId");args.put("sequence",10);args.put("x",0d);args.put("y",0d);args.put("width",40d);args.put("height",40d);
                 var created=rpc.call("addFragment",args);marquee=created.get("id").longValue();ids.add(marquee);marqueeId=created.get("marqueeId").longValue();
                 rpc.call("lockFragment",Map.of("id",target));
@@ -254,7 +253,7 @@ class ImageWiringIntegrationTest {
                     assertFalse(topics.containsKey("diaries/fragments/"+target));
                     var payload=new com.fasterxml.jackson.databind.ObjectMapper().readTree(topics.get("diaries/fragments/"+survivor));
                     assertEquals(second.getId().longValue(),payload.get("imageId").longValue());assertTrue(payload.get("marqueeId").isNull());
-                    assertEquals("IMAGE",payload.get("type").textValue());assertEquals(page.getId().longValue(),payload.get("pageId").longValue());
+                    assertEquals(page.getId().longValue(),payload.get("pageId").longValue());
                     assertEquals(topics.get("diaries/fragments/"+survivor),topics.get("diaries/dates/2094/3/13/"+survivor));
                     rpc.call("lockFragment",Map.of("id",survivor));rpc.call("unlockFragment",Map.of("id",survivor));
                     step12AssertRetained(broker,rpc.publisher,List.of(survivor,marquee));
@@ -302,10 +301,9 @@ class ImageWiringIntegrationTest {
                     "pageId", page.getId(), "year", 2092, "month", 8, "day", 17,
                     "sequence", 1, "text", "0051 integration", "imageId", image.getId(),
                     "imageLinkUrl", destination));
-            fragmentId = rpc.call("addImageFragment", create).get("id").longValue();
+            fragmentId = rpc.call("addFragment", create).get("id").longValue();
             final Long id = fragmentId;
             var initial = context.getFragmentRepository().findById(id).orElseThrow();
-            assertEquals(FragmentType.IMAGE, initial.getType());
             assertEquals(image.getId(), initial.getImageId());
             assertEquals(destination, initial.getImageLinkUrl());
             assertTrue(context.getMarqueeRepository().findByFragmentId(id).isEmpty());
@@ -338,7 +336,6 @@ class ImageWiringIntegrationTest {
                     "x", 3d, "y", 4d, "width", 70d, "height", 80d));
             Long marqueeId = rpc.call("addMarquee", attach).get("id").longValue();
             var afterAttach = context.getFragmentRepository().findById(id).orElseThrow();
-            assertEquals(FragmentType.IMAGE, afterAttach.getType());
             assertEquals(image.getId(), afterAttach.getImageId());
             assertEquals(destination, afterAttach.getImageLinkUrl());
             assertEquals(marqueeId, context.getMarqueeRepository().findByFragmentId(id).orElseThrow().getId());
@@ -394,7 +391,7 @@ class ImageWiringIntegrationTest {
             topics = step11RetainedSnapshot(broker, rpc.publisher);
             assertFalse(topics.containsKey("diaries/marquees/"+marqueeId));
             payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(topics.get("diaries/fragments/"+id));
-            assertEquals("IMAGE",payload.path("type").asText());
+            
             assertTrue(payload.path("marqueeId").isNull());
             assertEquals(destination,payload.path("imageLinkUrl").asText());
 
@@ -512,7 +509,7 @@ class ImageWiringIntegrationTest {
             }
             var args = new HashMap<String,Object>(Map.of("pageId",page.getId(),"year",2093,"month",3,"day",11,"sequence",40,"text","Shared first"));
             args.put("imageId", first.getId());
-            var add = new com.rsmaxwell.diaries.responder.handlers.AddImageFragment();
+            var add = new com.rsmaxwell.diaries.responder.handlers.AddFragment();
             var a = (com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO) add.handleRequest(context,args,auth).payload();
             args.put("sequence",20); args.put("text","Shared second");
             var b = (com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO) add.handleRequest(context,args,auth).payload();
@@ -520,7 +517,7 @@ class ImageWiringIntegrationTest {
             var empty = (com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO) add.handleRequest(context,args,auth).payload();
             for (var f : List.of(a,b,empty)) {
                 var db = context.getFragmentRepository().findById(f.getId()).orElseThrow();
-                assertEquals(FragmentType.IMAGE,db.getType()); assertEquals(page.getId(),db.getPageId());
+assertEquals(page.getId(),db.getPageId());
                 assertEquals(f == empty ? null : first.getId(),db.getImageId());
                 assertTrue(context.getMarqueeRepository().findByFragmentId(f.getId()).isEmpty());
             }
@@ -533,13 +530,11 @@ class ImageWiringIntegrationTest {
             }
             // Bypass responder validation to prove the actual database constraints and SQL states.
             step11RejectedSql("UPDATE fragment SET image_id = " + Long.MAX_VALUE + " WHERE id = " + empty.getId(), "23503");
-            step11RejectedSql("UPDATE fragment SET type = 'MARQUEE' WHERE id = " + a.getId(), "23514");
             step11RejectedSql("DELETE FROM image WHERE id = " + first.getId(), "23503");
             assertNull(context.getFragmentRepository().findById(empty.getId()).orElseThrow().getImageId());
-            assertEquals(FragmentType.IMAGE,context.getFragmentRepository().findById(a.getId()).orElseThrow().getType());
             args.put("sequence",30); args.put("x",0d); args.put("y",0d); args.put("width",40d); args.put("height",40d);
             var marquee = (com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO) new com.rsmaxwell.diaries.responder.handlers.AddFragment().handleRequest(context,args,auth).payload();
-            assertEquals(FragmentType.TEXT,marquee.getType()); assertNotNull(marquee.getMarqueeId());
+assertNotNull(marquee.getMarqueeId());
             var update = new com.rsmaxwell.diaries.responder.handlers.UpdateFragment();
             for (Long reference : new Long[] {first.getId(),second.getId(),null}) {
                 Fragment before = lockStep7(empty.getId(),42L);
@@ -674,10 +669,10 @@ class ImageWiringIntegrationTest {
             Image shared = context.saveImage(candidate("shared.png"));
             java.nio.file.Files.writeString(files.resolve("shared.png"), "original");
             retained.put(shared.getId(), new ImagePublishDTO(shared).toJson());
-            var fragment = Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(shared)
+            var fragment = Fragment.builder().placement(FragmentPlacement.DATED).page(page).image(shared)
                     .year(2092).month(3).day(9).sequence(BigDecimal.ONE).text("Reference test").build();
-            ids.add(context.saveImageFragment(fragment).getFragment().getId());
-            ids.add(context.saveImageFragment(fragment).getFragment().getId());
+            ids.add(context.saveFragment(fragment, null).getFragment().getId());
+            ids.add(context.saveFragment(fragment, null).getFragment().getId());
             for (Long id : List.copyOf(ids)) {
                 var conflict = assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,
                         () -> handler.handleRequest(context, Map.of("name", "shared.png"), auth));
@@ -730,9 +725,9 @@ class ImageWiringIntegrationTest {
             var attaching = pool.submit(() -> {
                 try (var attachingEm = factory.createEntityManager()) {
                     var attachingContext = Responder.createContext(config, factory, attachingEm);
-                    var pending = Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(deleteFirst)
+                    var pending = Fragment.builder().placement(FragmentPlacement.DATED).page(page).image(deleteFirst)
                             .year(2092).month(3).day(9).sequence(BigDecimal.ONE).text("Must fail").build();
-                    return assertThrows(RuntimeException.class, () -> attachingContext.saveImageFragment(pending));
+                    return assertThrows(RuntimeException.class, () -> attachingContext.saveFragment(pending, null));
                 }
             });
             awaitStep9ImageLockWait(); releaseDelete.countDown();
@@ -833,12 +828,12 @@ class ImageWiringIntegrationTest {
             int[] sequence={40,20,10,30};
             for(int i=0;i<4;i++) {
                 boolean isImage=i%2==1;
-                var fragment=Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(isImage?FragmentType.IMAGE:FragmentType.TEXT)
+                var fragment=Fragment.builder().placement(FragmentPlacement.DATED).page(page)
                         .image(isImage?image:null).year(2091).month(3).day(8).sequence(BigDecimal.valueOf(sequence[i])).text("Mixed").build();
-                if(isImage)ids.add(context.saveImageFragment(fragment).getFragment().getId());
+                if(isImage)ids.add(context.saveFragment(fragment, null).getFragment().getId());
                 else {
                     var marquee=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(fragment).x(0d).y(0d).width(40d).height(40d).build();
-                    var saved=context.saveMarqueeFragment(fragment,marquee);ids.add(saved.getFragment().getId());marqueeIds.add(saved.getMarquee().getId());
+                    var saved=context.saveFragment(fragment,marquee);ids.add(saved.getFragment().getId());marqueeIds.add(saved.getMarquee().getId());
                     String marqueePayload=new com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO(saved.getMarquee()).toJson();
                     retained.put("diaries/marquees/"+saved.getMarquee().getId(),marqueePayload);
                     retained.put("diaries/diaries/"+page.getDiary().getId()+"/"+page.getId()+"/"+saved.getMarquee().getId(),marqueePayload);
@@ -936,7 +931,6 @@ class ImageWiringIntegrationTest {
             var repaired = context.getFragmentRepository()
                     .findById(firstImageFragmentId).orElseThrow();
 
-            assertEquals(FragmentType.IMAGE, repaired.getType());
             assertEquals(image.getId(), repaired.getImageId());
             assertNull(repaired.getLock());
 
@@ -1022,11 +1016,11 @@ class ImageWiringIntegrationTest {
         Long marqueeId=null;
         var repository=context.getFragmentRepository();
         try {
-            var candidate=Fragment.builder().placement(FragmentPlacement.DATED).page(page).type(FragmentType.IMAGE).image(images[0]).year(2090).month(3).day(8)
+            var candidate=Fragment.builder().placement(FragmentPlacement.DATED).page(page).image(images[0]).year(2090).month(3).day(8)
                     .sequence(new BigDecimal("1.0000")).text("Before").build();
-            Long id=context.saveImageFragment(candidate).getFragment().getId();created.add(id);
+            Long id=context.saveFragment(candidate, null).getFragment().getId();created.add(id);
             candidate.setImage(null);candidate.setSequence(new BigDecimal("2.0000"));
-            Long sibling=context.saveImageFragment(candidate).getFragment().getId();created.add(sibling);
+            Long sibling=context.saveFragment(candidate, null).getFragment().getId();created.add(sibling);
             Long siblingVersion=repository.findById(sibling).orElseThrow().getVersion();
             // Omission, replacement, explicit clear, and attachment each use one normal edit.
             for(int operation=0;operation<4;operation++) {
@@ -1042,14 +1036,13 @@ class ImageWiringIntegrationTest {
                 assertEquals(before.getVersion()+1,after.getVersion());
                 assertEquals(siblingVersion,repository.findById(sibling).orElseThrow().getVersion());
             }
-            for(String failure:List.of("missing","stale","owner","type","page")) {
+            for(String failure:List.of("missing","stale","owner","page")) {
                 Fragment before=lockStep7(id,failure.equals("owner")?43L:42L);
                 var snapshot=repository.findById(id).orElseThrow();var topics=new HashMap<>(retained);
                 var args=step7Args(before);
                 switch(failure) {
                     case "missing" -> args.put("imageId",Long.MAX_VALUE);
                     case "stale" -> args.put("version",before.getVersion()-1);
-                    case "type" -> args.put("type","MARQUEE");
                     case "page" -> args.put("pageId",page.getId()+1);
                 }
                 assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class,()->handler.handleRequest(context,args,auth));
@@ -1068,9 +1061,9 @@ class ImageWiringIntegrationTest {
             assertEquals(0,BigDecimal.ONE.compareTo(moved.getSequence()));assertNull(moved.getLock());
             assertFalse(retained.containsKey("diaries/dates/2090/3/8/"+id));
             assertEquals(retained.get("diaries/fragments/"+id),retained.get("diaries/dates/2090/3/9/"+id));
-            candidate.setType(FragmentType.TEXT);candidate.setImage(null);candidate.setDay(10);
+            candidate.setImage(null);candidate.setDay(10);
             var marquee=com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(candidate).x(0d).y(0d).width(40d).height(40d).build();
-            var saved=context.saveMarqueeFragment(candidate,marquee);Long marqueeFragment=saved.getFragment().getId();created.add(marqueeFragment);marqueeId=saved.getMarquee().getId();
+            var saved=context.saveFragment(candidate,marquee);Long marqueeFragment=saved.getFragment().getId();created.add(marqueeFragment);marqueeId=saved.getMarquee().getId();
             var marqueeBefore=lockStep7(marqueeFragment,42L);handler.handleRequest(context,step7Args(marqueeBefore),auth);
             assertNull(repository.findById(marqueeFragment).orElseThrow().getImageId());
             marqueeBefore=lockStep7(marqueeFragment,42L);var rejected=step7Args(marqueeBefore);rejected.put("imageId",images[0].getId());
@@ -1126,9 +1119,9 @@ class ImageWiringIntegrationTest {
             Responder.messageHandler.setContext(context);Responder.messageHandler.setPublisherClient(publisher);
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             for (Long reference : new Long[] {image.getId(),null}) {
-                var args = new HashMap<String,Object>(Map.of("pageId",pageId,"year",1830,"month",3,"day",8,"sequence","2.1250","text","RPC image","type","MARQUEE"));
+                var args = new HashMap<String,Object>(Map.of("pageId",pageId,"year",1830,"month",3,"day",8,"sequence",2.125,"text","RPC image"));
                 if(reference!=null)args.put("imageId",reference);
-                var request = new org.eclipse.paho.mqttv5.common.MqttMessage(mapper.writeValueAsBytes(Map.of("function","addImageFragment","args",args)));
+                var request = new org.eclipse.paho.mqttv5.common.MqttMessage(mapper.writeValueAsBytes(Map.of("function","addFragment","args",args)));
                 var props = new org.eclipse.paho.mqttv5.common.packet.MqttProperties();
                 props.setResponseTopic("test/add/reply");props.setCorrelationData(new byte[]{6});
                 props.setUserProperties(List.of(new org.eclipse.paho.mqttv5.common.packet.UserProperty("accessToken",token)));request.setProperties(props);
@@ -1140,7 +1133,7 @@ class ImageWiringIntegrationTest {
                 assertArrayEquals(new byte[]{6},reply.getValue().getProperties().getCorrelationData());
                 var payload=mapper.readTree(reply.getValue().getPayload());
                 Long id=payload.get("id").longValue();created.add(id);
-                assertEquals("IMAGE",payload.get("type").asText());assertTrue(payload.get("marqueeId").isNull());
+                assertTrue(payload.get("marqueeId").isNull());
                 try(EntityManager reader=factory.createEntityManager()) {
                     Fragment row=reader.find(Fragment.class,id);assertNotNull(row);assertEquals(reference,row.getImageId());
                 }
@@ -1169,9 +1162,9 @@ class ImageWiringIntegrationTest {
 		var created = new java.util.ArrayList<Fragment>();
 		try {
 			for (Image reference : new Image[] {image, null}) {
-				var fragment = Fragment.builder().placement(FragmentPlacement.DATED).version(0L).page(page).type(FragmentType.IMAGE).image(reference)
+				var fragment = Fragment.builder().placement(FragmentPlacement.DATED).version(0L).page(page).image(reference)
 						.year(1830).month(3).day(8).sequence(new BigDecimal("1.0000")).text("Replay contract").build();
-				created.add(context.saveImageFragment(fragment).getFragment());
+				created.add(context.saveFragment(fragment, null).getFragment());
 			}
 			// New persistence context and repository wiring reproduce startup replay from committed rows.
 			try (EntityManager reader = factory.createEntityManager()) {
@@ -1190,7 +1183,6 @@ class ImageWiringIntegrationTest {
 					if (entry.getKey().startsWith("diaries/fragments/")) {
 						var payload = mapper.readTree(entry.getValue());
 						assertTrue(payload.has("imageId"));
-						if ("MARQUEE".equals(payload.path("type").asText())) assertTrue(payload.get("imageId").isNull());
 					}
 				}
 			}
@@ -1211,18 +1203,18 @@ class ImageWiringIntegrationTest {
 		var created = new java.util.ArrayList<Long>();
 		Long marqueeId = null;
 		try {
-			Fragment candidate = Fragment.builder().placement(FragmentPlacement.DATED).version(0L).page(page).type(FragmentType.IMAGE)
+			Fragment candidate = Fragment.builder().placement(FragmentPlacement.DATED).version(0L).page(page)
 					.year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Step 4").image(image).build();
-			var first = context.saveImageFragment(candidate);
+			var first = context.saveFragment(candidate, null);
 			created.add(first.getFragment().getId());
 			assertNull(candidate.getId());
 			assertFalse(em.getTransaction().isActive());
 			assertNull(first.getMarquee());
 			assertEquals(image.getId(), first.getImage().getId());
-			var second = context.saveImageFragment(candidate);
+			var second = context.saveFragment(candidate, null);
 			created.add(second.getFragment().getId());
 			candidate.setImage(null);
-			var empty = context.saveImageFragment(candidate);
+			var empty = context.saveFragment(candidate, null);
 			created.add(empty.getFragment().getId());
 			assertNull(empty.getImage());
 			var resolved = context.resolveFragmentState(context.inflateFragment(first.getFragment().getId()));
@@ -1231,35 +1223,30 @@ class ImageWiringIntegrationTest {
 			assertNull(resolved.getMarquee());
 			assertTrue(context.loadFromDatabase().containsKey("diaries/fragments/" + empty.getFragment().getId()));
 			candidate.setPersistedImageId(Long.MAX_VALUE);
-			assertThrows(RuntimeException.class, () -> context.saveImageFragment(candidate));
+			assertThrows(RuntimeException.class, () -> context.saveFragment(candidate, null));
 			assertFalse(em.getTransaction().isActive());
 			candidate.setImage(null);
-			candidate.setType(FragmentType.TEXT);
-			assertThrows(RuntimeException.class, () -> context.saveImageFragment(candidate));
 			var marquee = com.rsmaxwell.diaries.responder.model.Marquee.builder().version(0L)
 					.fragment(candidate).x(1d).y(2d).width(40d).height(50d).build();
-			candidate.setImage(image);
-			assertThrows(RuntimeException.class, () -> context.saveMarqueeFragment(candidate, marquee));
-			candidate.setImage(null);
-			assertThrows(RuntimeException.class, () -> context.saveMarqueeFragment(candidate, null));
+			// 0093-CHG: an Image with a Marquee, and no Marquee at all, are both valid now.
 			// Force failure after Fragment INSERT, proving both writes share a transaction.
 			context.setMarqueeRepository((com.rsmaxwell.diaries.responder.repository.MarqueeRepository)
 					java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
 							new Class<?>[] {com.rsmaxwell.diaries.responder.repository.MarqueeRepository.class},
 							(proxy, method, args) -> { throw new IllegalStateException("injected marquee failure"); }));
-			assertThrows(IllegalStateException.class, () -> context.saveMarqueeFragment(candidate, marquee));
+			assertThrows(IllegalStateException.class, () -> context.saveFragment(candidate, marquee));
 			context.setMarqueeRepository(marquees);
 			assertEquals(originalCount + 3, fragments.count());
 			assertNull(candidate.getId());
 			assertNull(marquee.getId());
 			assertFalse(em.getTransaction().isActive());
-			var savedMarquee = context.saveMarqueeFragment(candidate, marquee);
+			var savedMarquee = context.saveFragment(candidate, marquee);
 			created.add(savedMarquee.getFragment().getId());
 			marqueeId = savedMarquee.getMarquee().getId();
 			context.resolveFragmentState(context.inflateFragment(savedMarquee.getFragment().getId())).validateForWrite();
 			// Helpers must not commit or roll back somebody else's transaction.
 			em.getTransaction().begin();
-			assertThrows(IllegalStateException.class, () -> context.saveMarqueeFragment(candidate, marquee));
+			assertThrows(IllegalStateException.class, () -> context.saveFragment(candidate, marquee));
 			assertTrue(em.getTransaction().isActive());
 			em.getTransaction().rollback();
 			assertThrows(IllegalStateException.class, () -> context.lockImageForFragmentWrite(image.getId()));
@@ -1304,7 +1291,6 @@ class ImageWiringIntegrationTest {
 			assertFalse(fragments.existsByImageId(-25003L));
 			var baseline = fragments.findAll().iterator().next();
 			var fragment = new Fragment(baseline);
-			fragment.setType(FragmentType.IMAGE);
 			fragment.setPersistedImageId(imageId);
 			fragment.setLock(new LockInfo(42L, "alice", "Ali", 1L, "step3"));
 			Long first = fragments.save(fragment);
@@ -1315,7 +1301,6 @@ class ImageWiringIntegrationTest {
 			assertEquals(imageId, dto.getImageId());
 			assertEquals(baseline.getPageId(), dto.getPageId());
 			assertEquals(fragment.getLock(), dto.getLock());
-			assertEquals(FragmentType.IMAGE, dto.getType());
 			assertEquals(imageId, em.find(Fragment.class, first).getImage().getId());
 			for (var projection : List.of(fragments.findAll(), fragments.findAllByDate(dto.getYear(), dto.getMonth(), dto.getDay()),
 					fragments.findAllWithoutMarquee(), fragments.findStaleLocks(Instant.ofEpochMilli(2)))) {

@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.utilities.Rectangle;
 
@@ -99,7 +98,6 @@ class RetainedStateDtoContractTest {
 				.id(33L)
 				.version(4L)
 				.pageId(22L)
-				.type(FragmentType.TEXT)
 				.year(2026)
 				.month(9)
 				.day(1)
@@ -118,10 +116,9 @@ class RetainedStateDtoContractTest {
 		assertSinglePayload(topics);
 		JsonNode payload = onlyPayload(topics);
 		assertFields(payload,
-				"id", "version", "pageId", "diaryId", "placement", "type", "year", "month", "day", "sequence",
+				"id", "version", "pageId", "diaryId", "placement", "year", "month", "day", "sequence",
 				"text", "imageId", "imageLinkUrl", "marqueeId", "lock");
 		assertEquals(22L, payload.get("pageId").longValue());
-		assertEquals("TEXT", payload.get("type").textValue());
 		assertTrue(payload.get("imageId").isNull());
 		assertEquals(44L, payload.get("marqueeId").longValue());
 
@@ -144,7 +141,7 @@ class RetainedStateDtoContractTest {
 	void imageLinkAndMarqueeTogetherPublishIdenticalCanonicalAndDatePayloads() throws Exception {
 		String url = "http://example.invalid/maps?a=1&b=%C3%A9#point";
 		FragmentPublishDTO dto = FragmentPublishDTO.builder().id(50L).version(3L)
-				.type(FragmentType.IMAGE).imageId(91L).imageLinkUrl(url).marqueeId(44L)
+				.imageId(91L).imageLinkUrl(url).marqueeId(44L)
 				.pageId(22L).year(2026).month(11).day(20)
 				.sequence(BigDecimal.ONE).text("Synthetic").build();
 		var topics = new ConcurrentHashMap<String,String>();
@@ -183,8 +180,8 @@ class RetainedStateDtoContractTest {
 		assertTrue(payload.get("marqueeId").isNull());
 		assertTrue(payload.has("pageId"));
 		assertTrue(payload.get("pageId").isNull());
-		assertTrue(payload.has("type"));
-		assertTrue(payload.get("type").isNull());
+		// 0093-CHG: one fragment kind; no type in the payload.
+		assertFalse(payload.has("type"));
 	}
 
 	@Test
@@ -193,7 +190,6 @@ class RetainedStateDtoContractTest {
 				.id(35L)
 				.version(1L)
 				.pageId(85L)
-				.type(FragmentType.TEXT)
 				.year(1830)
 				.month(3)
 				.day(8)
@@ -204,7 +200,6 @@ class RetainedStateDtoContractTest {
 		JsonNode payload = MAPPER.readTree(new FragmentPublishDTO(fragment, null).toJson());
 
 		assertEquals(85L, payload.get("pageId").longValue());
-		assertEquals("TEXT", payload.get("type").textValue());
 		assertTrue(payload.get("imageId").isNull());
 	}
 
@@ -269,7 +264,7 @@ class RetainedStateDtoContractTest {
 	void imageFragmentsPublishBothAliasesAndTombstonesWithOptionalReference() throws Exception {
 		for (Long imageId : new Long[] {91L, null}) {
 			Fragment fragment = new Fragment(FragmentDBDTO.builder().id(34L).version(1L).pageId(22L)
-					.type(FragmentType.IMAGE).imageId(imageId).year(1830).month(3).day(8)
+					.imageId(imageId).year(1830).month(3).day(8)
 					.sequence(BigDecimal.ONE).text("Image fragment").build());
 			FragmentPublishDTO dto = new FragmentPublishDTO(fragment, null);
 			var topics = new ConcurrentHashMap<String, String>();
@@ -277,9 +272,8 @@ class RetainedStateDtoContractTest {
 			assertEquals(Set.of("diaries/fragments/34", "diaries/dates/1830/3/8/34"), topics.keySet());
 			assertSinglePayload(topics);
 			JsonNode payload = onlyPayload(topics);
-			assertFields(payload, "id", "version", "pageId", "diaryId", "placement", "type", "year", "month", "day", "sequence",
+			assertFields(payload, "id", "version", "pageId", "diaryId", "placement", "year", "month", "day", "sequence",
 					"text", "imageId", "imageLinkUrl", "marqueeId", "lock");
-			assertEquals("IMAGE", payload.get("type").textValue());
 			assertTrue(payload.get("marqueeId").isNull());
 			if (imageId == null) assertTrue(payload.get("imageId").isNull());
 			else assertEquals(imageId.longValue(), payload.get("imageId").longValue());

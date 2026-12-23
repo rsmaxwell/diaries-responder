@@ -64,7 +64,6 @@ public final class DiariesReasons {
 	public static final String DATE_INVALID = "dateInvalid";
 	public static final String ANNUAL_NO_PAGE = "annualNoPage";
 	public static final String DATED_NEEDS_PAGE = "datedNeedsPage";
-	public static final String ANNUAL_FRAGMENT_TYPE = "annualFragmentType";
 	/** Inserts: id (number). */
 	public static final String FRAGMENT_PUBLISH_FAILED = "fragmentPublishFailed";
 
@@ -73,11 +72,11 @@ public final class DiariesReasons {
 	public static final String IMAGE_NOT_FOUND = "imageNotFound";
 	/** 0090-CHG: split from imageNotFound; insert 0: file name (string). */
 	public static final String IMAGE_NAME_NOT_FOUND = "imageNameNotFound";
-	public static final String IMAGE_REQUIRED = "imageRequired";
-	public static final String IMAGE_NOT_ALLOWED = "imageNotAllowed";
 	public static final String IMAGE_LINK_INVALID = "imageLinkInvalid";
 	public static final String IMAGE_LINK_CONFLICT = "imageLinkConflict";
 	public static final String IMAGE_LINK_CLEAR_INVALID = "imageLinkClearInvalid";
+	/** 0093-CHG: a link is the click-through for the fragment's Image, so it needs an Image. */
+	public static final String IMAGE_LINK_REQUIRES_IMAGE = "imageLinkRequiresImage";
 
 	// B6. Marquees
 	public static final String MARQUEE_GEOMETRY_INVALID = "marqueeGeometryInvalid";

@@ -117,6 +117,7 @@ class FragmentLifecycleContractTest {
             @Override public Integer deleteFragment(Fragment f) { assertTrue(active); writes++; return rows.remove(f.getId()) == null ? 0 : 1; }
             @Override public Image lockImageForFragmentWrite(Long id) {
                 assertTrue(active);
+                if (id == null) return null;
                 if (!shared.getId().equals(id)) throw new IllegalArgumentException("Image not found");
                 return shared;
             }
@@ -147,14 +148,16 @@ class FragmentLifecycleContractTest {
                 .width(original.getWidth()).height(original.getHeight()).build();
     }
     FragmentDBDTO dbDto(Fragment f) {
-        return FragmentDBDTO.builder().id(f.getId()).version(f.getVersion()).pageId(f.getPageId()).type(f.getType())
+        return FragmentDBDTO.builder().id(f.getId()).version(f.getVersion()).pageId(f.getPageId())
                 .imageId(f.getImageId()).imageLinkUrl(f.getImageLinkUrl()).lock(f.getLock()).year(f.getYear()).month(f.getMonth()).day(f.getDay()).sequence(f.getSequence()).text(f.getText()).build();
     }
-    Fragment seed(long id, FragmentType type, boolean marquee) throws Exception {
-        return seed(id, type, marquee, BigDecimal.ONE);
+    // 0093-CHG: one fragment kind; IMAGE / TEXT now only mean "with or without the shared Image".
+    static final boolean IMAGE = true, TEXT = false;
+    Fragment seed(long id, boolean image, boolean marquee) throws Exception {
+        return seed(id, image, marquee, BigDecimal.ONE);
     }
-    Fragment seed(long id, FragmentType type, boolean marquee, BigDecimal sequence) throws Exception {
-        Fragment f = Fragment.builder().id(id).version(0L).page(page).placement(FragmentPlacement.DATED).type(type).image(type == FragmentType.IMAGE ? shared : null)
+    Fragment seed(long id, boolean image, boolean marquee, BigDecimal sequence) throws Exception {
+        Fragment f = Fragment.builder().id(id).version(0L).page(page).placement(FragmentPlacement.DATED).image(image ? shared : null)
                 .year(1830).month(3).day(8).sequence(sequence).text("Entry").build();
         rows.put(id, f);
         if (marquee) marquees.put(id, Marquee.builder().id(id + 100).fragment(f).x(0d).y(0d).width(40d).height(40d).build());
@@ -167,14 +170,14 @@ class FragmentLifecycleContractTest {
                 java.time.temporal.ChronoUnit.MINUTES, Map.of("role", "EDITOR", "status", "ACTIVE", "userId", user,
                         "sessionId", session, "username", "editor", "knownAs", "Editor"))));
     }
-    @Test void sameLockOwnershipConflictAndUnlockContractForBothTypes() throws Exception {
-        for (FragmentType type : FragmentType.values()) {
-            long id = type == FragmentType.IMAGE ? 123L : 124L; seed(id, type, type == FragmentType.TEXT);
+    @Test void sameLockOwnershipConflictAndUnlockContractWithAndWithoutImage() throws Exception {
+        for (boolean image : new boolean[] {IMAGE, TEXT}) {
+            long id = image ? 123L : 124L; seed(id, image, !image);
             var response = new LockFragment().handleRequest(context, Map.of("id", id), auth(42L, "mine"));
             assertEquals(200, response.status().code()); assertEquals(id, response.payload());
             assertTrue(rows.get(id).getLock().isLockedBy(42L, "mine"));
             var json = new ObjectMapper().readTree(retained.get("diaries/fragments/" + id));
-            assertEquals(type.name(), json.get("type").textValue()); assertFalse(json.get("lock").isNull());
+            assertFalse(json.has("type")); assertFalse(json.get("lock").isNull());
             int published = publications.size();
             for (var other : List.of(auth(43L, "other"), auth(42L, "other-session"))) {
                 assertEquals(409, assertThrows(RpcStatusException.class, () -> new LockFragment().handleRequest(context, Map.of("id", id), other)).getStatus().code());
@@ -183,8 +186,8 @@ class FragmentLifecycleContractTest {
             }
             assertEquals(published, publications.size());
             assertEquals(id, new UnlockFragment().handleRequest(context, Map.of("id", id), auth(42L, "mine")).payload());
-            assertNull(rows.get(id).getLock()); assertEquals(type, rows.get(id).getType()); assertEquals(22L, rows.get(id).getPageId());
-            assertEquals(type == FragmentType.IMAGE ? 91L : null, rows.get(id).getImageId());
+            assertNull(rows.get(id).getLock()); assertEquals(22L, rows.get(id).getPageId());
+            assertEquals(image ? 91L : null, rows.get(id).getImageId());
             assertTrue(new ObjectMapper().readTree(retained.get("diaries/fragments/" + id)).get("lock").isNull());
         }
         assertTrue(publications.stream().allMatch(t -> t.startsWith("diaries/fragments/") || t.startsWith("diaries/dates/")));
@@ -192,7 +195,7 @@ class FragmentLifecycleContractTest {
     // 0069-FEAT: fragment-lock expiry and refresh
     @Test void expiryReleasesOnlyLocksOlderThanTheTimeoutAndPublishesAfterCommit() throws Exception {
         java.time.Instant now = java.time.Instant.parse("2026-12-16T12:00:00Z");
-        seed(201L, FragmentType.TEXT, false); seed(202L, FragmentType.TEXT, false); seed(203L, FragmentType.IMAGE, false);
+        seed(201L, TEXT, false); seed(202L, TEXT, false); seed(203L, IMAGE, false);
         rows.get(201L).setLock(LockInfo.locked(42L, "editor", "Editor", "walked-away", now.minusSeconds(901)));
         rows.get(202L).setLock(LockInfo.locked(42L, "editor", "Editor", "typing", now.minusSeconds(899)));
         assertEquals(1, FragmentLockExpiry.releaseExpired(context, now));
@@ -208,7 +211,7 @@ class FragmentLifecycleContractTest {
         assertTrue(publications.isEmpty());
     }
     @Test void ownerRelockRefreshesTheLockAndOthersTakeOverOnlyAfterExpiry() throws Exception {
-        seed(211L, FragmentType.TEXT, false);
+        seed(211L, TEXT, false);
         java.time.Instant earlier = java.time.Instant.now().minusSeconds(600);
         rows.get(211L).setLock(LockInfo.locked(42L, "editor", "Editor", "mine", earlier));
         assertEquals(409, assertThrows(RpcStatusException.class, () ->
@@ -222,7 +225,7 @@ class FragmentLifecycleContractTest {
     }
     /** 0087-DEF: a bad id is a 400 naming the argument, not a 500, and changes nothing. */
     @Test void lockWithANullOrWrongTypeIdIsABadRequestWithoutSideEffects() throws Exception {
-        seed(231L, FragmentType.TEXT, false); int published = publications.size();
+        seed(231L, TEXT, false); int published = publications.size();
         Map<String, Object> nullId = new HashMap<>(); nullId.put("id", null);
         RpcStatusException nullError = assertThrows(RpcStatusException.class,
                 () -> new LockFragment().handleRequest(context, nullId, auth(42L, "mine")));
@@ -235,7 +238,7 @@ class FragmentLifecycleContractTest {
         assertNull(rows.get(231L).getLock()); assertEquals(published, publications.size());
     }
     @Test void saveAfterExpiryNeedsTheLockAgainAndStillChecksTheVersion() throws Exception {
-        seed(221L, FragmentType.TEXT, false);
+        seed(221L, TEXT, false);
         rows.get(221L).setLock(LockInfo.locked(42L, "editor", "Editor", "mine", java.time.Instant.now().minusSeconds(901)));
         assertEquals(1, FragmentLockExpiry.releaseExpired(context, java.time.Instant.now()));
         var args = Map.<String,Object>of("id",221L,"version",0L,"year",1830,"month",3,"day",8,"sequence",1,"text","Draft");
@@ -254,7 +257,7 @@ class FragmentLifecycleContractTest {
         assertEquals(before, writes); assertEquals("Theirs", rows.get(221L).getText());
     }
     @Test void deletingOneSharedReferenceLeavesOtherFragmentAndImageUntouched() throws Exception {
-        seed(123L, FragmentType.IMAGE, false); seed(124L, FragmentType.IMAGE, false);
+        seed(123L, IMAGE, false); seed(124L, IMAGE, false);
         String imageBefore = retained.get("diaries/images/91"), otherBefore = retained.get("diaries/fragments/124");
         String metadataBefore = new ImagePublishDTO(shared).toJson();
         var response = new DeleteFragment().handleRequest(context, Map.of("id", 123L), auth(42L, "mine"));
@@ -266,12 +269,12 @@ class FragmentLifecycleContractTest {
         assertFalse(retained.containsKey("diaries/fragments/123")); assertFalse(retained.containsKey("diaries/dates/1830/3/8/123"));
     }
     @Test void deletingMiddleImageFragmentNormalisesAndPublishesSurvivingChronology() throws Exception {
-        seed(4L, FragmentType.TEXT, true, new BigDecimal("1.0000"));
-        seed(5L, FragmentType.TEXT, true, new BigDecimal("2.0000"));
-        seed(2332L, FragmentType.IMAGE, false, new BigDecimal("3.0000"));
-        seed(1L, FragmentType.TEXT, true, new BigDecimal("4.0000"));
-        seed(2L, FragmentType.TEXT, true, new BigDecimal("5.0000"));
-        seed(3L, FragmentType.TEXT, true, new BigDecimal("6.0000"));
+        seed(4L, TEXT, true, new BigDecimal("1.0000"));
+        seed(5L, TEXT, true, new BigDecimal("2.0000"));
+        seed(2332L, IMAGE, false, new BigDecimal("3.0000"));
+        seed(1L, TEXT, true, new BigDecimal("4.0000"));
+        seed(2L, TEXT, true, new BigDecimal("5.0000"));
+        seed(3L, TEXT, true, new BigDecimal("6.0000"));
 
         String imageBefore = retained.get("diaries/images/91");
         var response = new DeleteFragment().handleRequest(context, Map.of("id", 2332L), auth(42L, "mine"));
@@ -314,21 +317,21 @@ class FragmentLifecycleContractTest {
         assertEquals(0, rollbacks);
     }
     @Test void addingMiddleImageFragmentNormalisesAndPublishesSurvivingChronology() throws Exception {
-        seed(4L, FragmentType.TEXT, true, new BigDecimal("1.0000"));
-        seed(5L, FragmentType.TEXT, true, new BigDecimal("2.0000"));
-        seed(1L, FragmentType.TEXT, true, new BigDecimal("3.0000"));
-        seed(2L, FragmentType.TEXT, true, new BigDecimal("4.0000"));
-        seed(3L, FragmentType.TEXT, true, new BigDecimal("5.0000"));
+        seed(4L, TEXT, true, new BigDecimal("1.0000"));
+        seed(5L, TEXT, true, new BigDecimal("2.0000"));
+        seed(1L, TEXT, true, new BigDecimal("3.0000"));
+        seed(2L, TEXT, true, new BigDecimal("4.0000"));
+        seed(3L, TEXT, true, new BigDecimal("5.0000"));
 
         var args = new HashMap<String,Object>(Map.of(
                 "pageId", 22L, "year", 1830, "month", 3, "day", 8,
-                "sequence", "2.5000", "text", "Image insertion", "imageId", 91L));
-        var response = new AddImageFragment().handleRequest(context, args, auth(42L, "mine"));
+                "sequence", new BigDecimal("2.5000"), "text", "Image insertion", "imageId", 91L));
+        var response = new AddFragment().handleRequest(context, args, auth(42L, "mine"));
         assertEquals(200, response.status().code());
         var created = (FragmentPublishDTO) response.payload();
         long createdId = created.getId();
 
-        assertEquals(FragmentType.IMAGE, rows.get(createdId).getType());
+        assertNull(marquees.get(createdId));
         assertEquals(FragmentPlacement.DATED, rows.get(createdId).getPlacement());
         assertEquals(91L, rows.get(createdId).getImageId());
         assertEquals(new BigDecimal("3.0000"), rows.get(createdId).getSequence());
@@ -361,11 +364,11 @@ class FragmentLifecycleContractTest {
     }
 
     @Test void addingMiddleMarqueeFragmentNormalisesAndPublishesSurvivingChronology() throws Exception {
-        seed(4L, FragmentType.TEXT, true, new BigDecimal("1.0000"));
-        seed(5L, FragmentType.IMAGE, false, new BigDecimal("2.0000"));
-        seed(1L, FragmentType.TEXT, true, new BigDecimal("3.0000"));
-        seed(2L, FragmentType.IMAGE, false, new BigDecimal("4.0000"));
-        seed(3L, FragmentType.TEXT, true, new BigDecimal("5.0000"));
+        seed(4L, TEXT, true, new BigDecimal("1.0000"));
+        seed(5L, IMAGE, false, new BigDecimal("2.0000"));
+        seed(1L, TEXT, true, new BigDecimal("3.0000"));
+        seed(2L, IMAGE, false, new BigDecimal("4.0000"));
+        seed(3L, TEXT, true, new BigDecimal("5.0000"));
 
         var args = new HashMap<String,Object>(Map.of(
                 "pageId", 22L, "year", 1830, "month", 3, "day", 8,
@@ -377,7 +380,6 @@ class FragmentLifecycleContractTest {
         long createdId = created.getId();
         long marqueeId = created.getMarqueeId();
 
-        assertEquals(FragmentType.TEXT, rows.get(createdId).getType());
         assertNull(rows.get(createdId).getImageId());
         assertEquals(new BigDecimal("3.0000"), rows.get(createdId).getSequence());
         assertEquals(new BigDecimal("4.0000"), rows.get(1L).getSequence());
@@ -404,11 +406,10 @@ class FragmentLifecycleContractTest {
         assertEquals(0, rollbacks);
     }
 
-    @Test void updateRejectsCrossTypeMutationsBeforeAnyWriteOrPublication() throws Exception {
-        for (FragmentType type : FragmentType.values()) {
-            Fragment row = seed(123L, type, false); row.setLock(LockInfo.lockedNow(42L, "editor", "Editor", "mine"));
-            for (var change : List.of(Map.<String,Object>of("type", type == FragmentType.IMAGE ? "MARQUEE" : "IMAGE"),
-                    Map.<String,Object>of("pageId", 23L), Map.<String,Object>of("imageId", 999L))) {
+    @Test void updateRejectsOwnershipChangesAndMissingImagesBeforeAnyWriteOrPublication() throws Exception {
+        for (boolean image : new boolean[] {IMAGE, TEXT}) {
+            Fragment row = seed(123L, image, false); row.setLock(LockInfo.lockedNow(42L, "editor", "Editor", "mine"));
+            for (var change : List.of(Map.<String,Object>of("pageId", 23L), Map.<String,Object>of("imageId", 999L))) {
                 var args = new HashMap<String,Object>(Map.of("id",123L,"version",0L,"year",1830,"month",3,"day",8,"sequence",1,"text","Edited"));
                 args.putAll(change);
                 int before = writes;
@@ -418,15 +419,14 @@ class FragmentLifecycleContractTest {
         }
     }
     @Test void imageWithExistingMarqueeSupportsOrdinaryEditAndDependentDeletion() throws Exception {
-        Fragment row = seed(123L, FragmentType.IMAGE, true);
+        Fragment row = seed(123L, IMAGE, true);
         row.setImageLinkUrl("https://example.invalid/map?z=1#point");
         row.setLock(LockInfo.lockedNow(42L,"editor","Editor","mine"));
         var args = Map.<String,Object>of("id",123L,"version",0L,"year",1830,"month",3,"day",8,
                 "sequence",1,"text","Edited");
         var changed = new UpdateFragment().handleRequest(context,args,auth(42L,"mine"));
         assertEquals(200, changed.status().code());
-        assertEquals(FragmentType.IMAGE, rows.get(123L).getType());
-        assertEquals(91L, rows.get(123L).getImageId());
+                assertEquals(91L, rows.get(123L).getImageId());
         assertEquals("https://example.invalid/map?z=1#point",rows.get(123L).getImageLinkUrl());
         assertEquals(223L, marquees.get(123L).getId());
         assertTrue(retained.get("diaries/fragments/123").contains("https://example.invalid/map?z=1#point"));
@@ -437,9 +437,37 @@ class FragmentLifecycleContractTest {
         assertFalse(retained.containsKey("diaries/fragments/123"));
         assertEquals(2,commits); assertEquals(0,rollbacks);
     }
+    @Test void clearingTheImageAlsoClearsTheLink() throws Exception {
+        Fragment row = seed(123L, IMAGE, false);
+        row.setImageLinkUrl("https://example.invalid/map");
+        row.setLock(LockInfo.lockedNow(42L,"editor","Editor","mine"));
+        var args = new HashMap<String,Object>(Map.of("id",123L,"version",0L,"year",1830,"month",3,"day",8,
+                "sequence",1,"text","Entry"));
+        args.put("imageId", null);
+        assertEquals(200, new UpdateFragment().handleRequest(context,args,auth(42L,"mine")).status().code());
+        assertNull(rows.get(123L).getImageId());
+        assertNull(rows.get(123L).getImageLinkUrl());
+        assertTrue(new ObjectMapper().readTree(retained.get("diaries/fragments/123")).get("imageLinkUrl").isNull());
+    }
+    @Test void aLinkWithoutAnImageIsRefused() throws Exception {
+        for (boolean clearImageInSameRequest : new boolean[] {false, true}) {
+            Fragment row = seed(123L, clearImageInSameRequest ? IMAGE : TEXT, false);
+            row.setLock(LockInfo.lockedNow(42L,"editor","Editor","mine"));
+            var args = new HashMap<String,Object>(Map.of("id",123L,"version",0L,"year",1830,"month",3,"day",8,
+                    "sequence",1,"text","Entry","imageLinkUrl","https://example.invalid/map"));
+            if (clearImageInSameRequest) args.put("imageId", null);
+            int before = writes;
+            RpcStatusException refused = assertThrows(RpcStatusException.class, () ->
+                    new UpdateFragment().handleRequest(context,args,auth(42L,"mine")));
+            assertEquals(400, refused.getStatus().code());
+            assertEquals("imageLinkRequiresImage", refused.getReason());
+            assertEquals(before, writes);
+            assertNull(rows.get(123L).getImageLinkUrl());
+        }
+    }
     @Test void imageMarqueeRejectsStaleFragmentVersionWithoutSideEffects() throws Exception {
         for (Long reference : new Long[] {null, 91L}) {
-            Fragment row = seed(123L, FragmentType.IMAGE, false);
+            Fragment row = seed(123L, IMAGE, false);
             if (reference == null) row.setImage(null);
             row.setLock(LockInfo.lockedNow(42L, "editor", "Editor", "mine"));
             var args = Map.<String,Object>of("pageId",22L,"fragmentId",123L,
@@ -449,19 +477,17 @@ class FragmentLifecycleContractTest {
             assertEquals(0,writes); assertTrue(publications.isEmpty());
             assertTrue(marquees.isEmpty());
             assertTrue(row.getLock().isLockedBy(42L,"mine"));
-            assertEquals(reference,row.getImageId()); assertEquals(FragmentType.IMAGE,row.getType());
-        }
+            assertEquals(reference,row.getImageId());         }
     }
     @Test void imageMarqueeAttachEditRemoveKeepsImageAndLinkIndependent() throws Exception {
-        Fragment row = seed(123L, FragmentType.IMAGE, false);
+        Fragment row = seed(123L, IMAGE, false);
         row.setImageLinkUrl("https://example.invalid/maps?a=2#location");
         row.setLock(LockInfo.lockedNow(42L,"editor","Editor","mine"));
         var added = new AddMarquee().handleRequest(context,Map.of("pageId",22L,"fragmentId",123L,
                 "fragmentVersion",0L,"x",10d,"y",11d,"width",40d,"height",50d),auth(42L,"mine"));
         assertEquals(200,added.status().code());
         Marquee mq = marquees.get(123L);
-        assertNotNull(mq); assertEquals(FragmentType.IMAGE,rows.get(123L).getType());
-        assertEquals(91L,rows.get(123L).getImageId());
+        assertNotNull(mq);         assertEquals(91L,rows.get(123L).getImageId());
         assertEquals("https://example.invalid/maps?a=2#location",rows.get(123L).getImageLinkUrl());
         assertEquals(1L,rows.get(123L).getVersion());
         assertNull(rows.get(123L).getLock());
@@ -478,8 +504,7 @@ class FragmentLifecycleContractTest {
         assertEquals(200,deleted.status().code());
         assertFalse(marquees.containsKey(123L));
         assertTrue(new ObjectMapper().readTree(retained.get("diaries/fragments/123")).get("marqueeId").isNull());
-        assertEquals(FragmentType.IMAGE,rows.get(123L).getType());
-        assertEquals(91L,rows.get(123L).getImageId());
+                assertEquals(91L,rows.get(123L).getImageId());
         assertEquals("https://example.invalid/maps?a=2#location",rows.get(123L).getImageLinkUrl());
         assertEquals(3,commits); assertEquals(0,rollbacks);
     }

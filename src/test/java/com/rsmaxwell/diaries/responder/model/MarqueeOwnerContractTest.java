@@ -12,7 +12,7 @@ class MarqueeOwnerContractTest {
         Diary diary = new Diary(); diary.setId(1L);
         Page page = new Page(); page.setId(692L); page.setDiary(diary);
         Fragment owner = Fragment.builder().id(88L).page(page)
-                .type(FragmentType.TEXT).placement(FragmentPlacement.DATED)
+                .placement(FragmentPlacement.DATED)
                 .year(1828).month(3).day(23).sequence(BigDecimal.ONE).text("text").build();
         Marquee marquee = Marquee.builder().id(2272L).version(1L).fragment(owner)
                 .x(1d).y(2d).width(40d).height(50d).build();

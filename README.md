@@ -733,7 +733,30 @@ The addImageFragment creation RPC is registered in Step 6. Image-aware update
 semantics are implemented in Step 7; reference-aware Image deletion is implemented in Step 9. This intermediate implementation is not a production
 ImageFragment authoring release.
 
-### addImageFragment (0025 Step 6)
+### One fragment kind (0093-CHG)
+
+There is no longer a TEXT/IMAGE fragment type. Every fragment may have, independently,
+transcribed text, a Marquee on its source Page (DATED only), a catalogue Image and an
+external image link. The link is the click-through for the Image, so a link needs an Image. The `type` field is gone from the entity, the database (`fragment.type`
+is dropped during deployment), retained payloads and requests.
+
+- `addFragment` creates every DATED fragment. Marquee geometry (`x`, `y`, `width`, `height`)
+  is optional but all-or-nothing; `imageId` and `imageLinkUrl` are optional.
+  `addImageFragment` is retired.
+- `addAnnualFragment` no longer takes `type`; `imageId` and `imageLinkUrl` are optional.
+- `updateFragment` may set, replace or clear the Image and the link on any fragment.
+  Clearing the Image (`imageId: null`) also clears the link. A write that would leave a link
+  without an Image is refused with `imageLinkRequiresImage`.
+- `addMarquee` and `deleteMarquee` always require the caller's fragment lock and the
+  version (`fragmentVersion` / `version`); annual fragments cannot have a Marquee.
+- Reasons `imageNotAllowed`, `imageRequired` and `annualFragmentType` are retired.
+- The historical `migration0028` and `migration0022` packages and Gradle tasks are removed
+  (`migration0024` keeps its optional `-Pmigration0022Candidates` file input).
+
+The sections below are the history of how image fragments were introduced; where they
+mention TEXT, IMAGE or MARQUEE types, the 0093-CHG rules above take precedence.
+
+### addImageFragment (0025 Step 6, retired by 0093-CHG)
 
 Requires an active EDITOR or stronger access token. Arguments: positive `pageId`,
 `year`, `month`, `day`, `sequence`, string `text`, and optional positive `imageId`.

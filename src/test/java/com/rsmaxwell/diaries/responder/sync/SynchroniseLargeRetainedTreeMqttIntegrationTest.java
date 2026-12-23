@@ -37,7 +37,6 @@ import com.rsmaxwell.diaries.responder.model.Diary;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.repository.DiaryRepository;
 import com.rsmaxwell.diaries.responder.repository.PageRepository;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
@@ -125,7 +124,7 @@ class SynchroniseLargeRetainedTreeMqttIntegrationTest {
                 .sequence(new BigDecimal("9.0000")).extension("jpg").width(100).height(100).build();
         FragmentDBDTO fragmentRow = FragmentDBDTO.builder().id(103L).diaryId(101L).pageId(102L)
                 .year(2096).month(3).day(13).sequence(new BigDecimal("12.0000"))
-                .placement(FragmentPlacement.DATED).type(FragmentType.TEXT).text("0076 fixture").build();
+                .placement(FragmentPlacement.DATED).text("0076 fixture").build();
         Fragment fragment = new Fragment(page, fragmentRow);
         Map<String,String> initial = sequenceSnapshot(diary, page, fragment);
         // Build the expected payloads before calling the implementation, using independent copies.

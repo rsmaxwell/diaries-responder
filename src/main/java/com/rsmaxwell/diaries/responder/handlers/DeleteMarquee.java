@@ -65,10 +65,8 @@ public class DeleteMarquee extends RequestHandler {
 			marquee = context.inflateMarquee(id);
 			fragment = marquee.getFragment();
 			FragmentLocking.requireMarqueeCompatible(fragment);
-			if (fragment.getType() == com.rsmaxwell.diaries.responder.model.FragmentType.IMAGE) {
-				if (!args.containsKey("version") || !marquee.getVersion().equals(Utilities.getLong(args, "version")))
-					throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, fragment.getId());
-			} else if (args.containsKey("version") && !marquee.getVersion().equals(Utilities.getLong(args, "version")))
+			// 0093-CHG: one fragment kind; every delete names the Marquee version.
+			if (!args.containsKey("version") || !marquee.getVersion().equals(Utilities.getLong(args, "version")))
 				throw RpcStatusException.conflict(DiariesReasons.MARQUEE_CHANGED, fragment.getId());
 			if (fragment.getPageId() == null || marquee.getPage() == null
 					|| !fragment.getPageId().equals(marquee.getPage().getId()))

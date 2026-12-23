@@ -25,7 +25,6 @@ import com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO;
 import com.rsmaxwell.diaries.responder.dto.PageDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.repository.DiaryRepository;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
@@ -43,7 +42,6 @@ class DiaryContextTest {
 				.id(33L)
 				.version(2L)
 				.pageId(null)
-				.type(null)
 				.year(1830)
 				.month(3)
 				.day(8)
@@ -67,7 +65,7 @@ class DiaryContextTest {
 		assertTrue(retained.containsKey("diaries/dates/1830/3/8/33"));
 		JsonNode payload = MAPPER.readTree(retained.get("diaries/fragments/33"));
 		assertTrue(payload.get("pageId").isNull());
-		assertTrue(payload.get("type").isNull());
+		org.junit.jupiter.api.Assertions.assertFalse(payload.has("type"));
 	}
 
 	@Test
@@ -95,7 +93,7 @@ class DiaryContextTest {
 
 	@Test
 	void replayPreservesAnImageFragmentWhoseOptionalImageIsMissing() throws Exception {
-		var dto = FragmentDBDTO.builder().id(41L).version(0L).type(FragmentType.IMAGE)
+		var dto = FragmentDBDTO.builder().id(41L).version(0L)
 				.imageId(91L).year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Repair me").build();
 		DiaryContext context = new DiaryContext();
 		context.setDiaryRepository(proxy(DiaryRepository.class, Map.of("findAll", List.of())));
@@ -114,7 +112,7 @@ class DiaryContextTest {
 		var image = ImageDBDTO.builder().id(91L).relativePath("image.png").mimeType("image/png")
 				.originalFilename("image.png").width(20).height(30).checksum("ab".repeat(32)).build();
 		for (Long imageId : new Long[] {91L, null}) {
-			var dto = FragmentDBDTO.builder().id(42L).version(0L).type(FragmentType.IMAGE).imageId(imageId)
+			var dto = FragmentDBDTO.builder().id(42L).version(0L).imageId(imageId)
 					.year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Image").build();
 			DiaryContext context = new DiaryContext();
 			context.setDiaryRepository(proxy(DiaryRepository.class, Map.of("findAll", List.of())));
@@ -129,25 +127,21 @@ class DiaryContextTest {
 			if (imageId == null) assertTrue(payload.get("imageId").isNull());
 			else assertEquals(91L, payload.get("imageId").longValue());
 			assertTrue(payload.get("marqueeId").isNull());
-			assertEquals("IMAGE", payload.get("type").textValue());
 		}
 	}
 
 	@Test
-	void writerAllowsImageMarqueeButRejectsCrossTypeAndMismatchedRelationships() {
+	void writerAllowsMarqueeButRejectsMissingImageAndMismatchedRelationships() {
 		var page = new com.rsmaxwell.diaries.responder.model.Page();
 		page.setId(10L);
-		var fragment = com.rsmaxwell.diaries.responder.model.Fragment.builder().page(page).type(FragmentType.IMAGE)
+		var fragment = com.rsmaxwell.diaries.responder.model.Fragment.builder().page(page)
 				.year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Image").build();
 		var marquee = com.rsmaxwell.diaries.responder.model.Marquee.builder().fragment(fragment)
 				.x(0d).y(0d).width(40d).height(40d).build();
 		var state = new ResolvedFragmentState(fragment, marquee);
-		// 0051: an IMAGE Fragment may own a Marquee on the same Page.
+		// 0093-CHG: any Fragment may own a Marquee on the same Page.
 		org.junit.jupiter.api.Assertions.assertDoesNotThrow(state::validateForWrite);
-		assertEquals(FragmentType.IMAGE, fragment.getType());
-		// A MARQUEE Fragment must still reject an Image reference.
-		fragment.setType(FragmentType.TEXT);
-		state.validateForWrite();
+		// An unresolved Image reference is still refused on write.
 		fragment.setPersistedImageId(91L);
 		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
 		fragment.setImage(null);
@@ -161,15 +155,13 @@ class DiaryContextTest {
 		assertSame(page, marquee.getPage());
 		marquee.setFragment(new com.rsmaxwell.diaries.responder.model.Fragment());
 		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
-		fragment.setType(null);
-		org.junit.jupiter.api.Assertions.assertThrows(com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException.class, state::validateForWrite);
 	}
 
 
-	private static Fragment datedFragment(FragmentType type) {
+	private static Fragment datedFragment() {
 		return new Fragment(FragmentDBDTO.builder().id(33L).version(7L)
 				.pageId(85L).diaryId(12L).placement(FragmentPlacement.DATED)
-				.type(type).year(1830).month(3).day(8)
+				.year(1830).month(3).day(8)
 				.sequence(new BigDecimal("2.0000")).text("Normalised").build());
 	}
 
@@ -182,17 +174,8 @@ class DiaryContextTest {
 	}
 
 	@Test
-	void dtoDerivedTextFragmentResolvesPageForMarquee() throws Exception {
-		assertResolvesPage(FragmentType.TEXT);
-	}
-
-	@Test
-	void dtoDerivedImageFragmentResolvesPageForMarquee() throws Exception {
-		assertResolvesPage(FragmentType.IMAGE);
-	}
-
-	private void assertResolvesPage(FragmentType type) throws Exception {
-		Fragment fragment = datedFragment(type);
+	void dtoDerivedFragmentResolvesPageForMarquee() throws Exception {
+		Fragment fragment = datedFragment();
 		assertNull(fragment.getPage());
 		DiaryContext context = contextWithMarquee();
 		context.setPageRepository(proxy(PageRepository.class, Map.of("findById",
@@ -210,7 +193,6 @@ class DiaryContextTest {
 		assertEquals(7L, fragment.getVersion());
 		assertEquals(new BigDecimal("2.0000"), fragment.getSequence());
 		assertEquals(FragmentPlacement.DATED, fragment.getPlacement());
-		assertEquals(type, fragment.getType());
 		assertEquals("Normalised", fragment.getText());
 		var published = new MarqueePublishDTO(state.getMarquee());
 		assertEquals(85L, published.getPageId());
@@ -222,7 +204,7 @@ class DiaryContextTest {
 
 	@Test
 	void resolvedPageIsPreservedWithoutRepositoryLookup() throws Exception {
-		Fragment fragment = datedFragment(FragmentType.TEXT);
+		Fragment fragment = datedFragment();
 		Page page = new Page();
 		page.setId(85L);
 		fragment.setPage(page);
@@ -238,7 +220,7 @@ class DiaryContextTest {
 				Map.of("findByFragment", Optional.empty())));
 		for (var placement : List.of(FragmentPlacement.PREAMBLE, FragmentPlacement.EPILOGUE)) {
 			Fragment fragment = new Fragment(FragmentDBDTO.builder().id(33L).version(7L)
-					.placement(placement).type(FragmentType.TEXT).year(1830)
+					.placement(placement).year(1830)
 					.sequence(BigDecimal.ONE).text("Annual").build());
 			var state = context.resolveFragmentState(fragment);
 			assertNull(state.getMarquee());
@@ -251,7 +233,7 @@ class DiaryContextTest {
 
 	@Test
 	void marqueeWithoutPageIdentifierIsRejected() {
-		Fragment fragment = datedFragment(FragmentType.TEXT);
+		Fragment fragment = datedFragment();
 		fragment.setPersistedPageId(null);
 		assertThrows(IllegalArgumentException.class,
 				() -> contextWithMarquee().resolveFragmentState(fragment));
@@ -262,7 +244,7 @@ class DiaryContextTest {
 		DiaryContext context = contextWithMarquee();
 		context.setPageRepository(proxy(PageRepository.class, Map.of("findById", Optional.empty())));
 		Exception failure = assertThrows(Exception.class,
-				() -> context.resolveFragmentState(datedFragment(FragmentType.TEXT)));
+				() -> context.resolveFragmentState(datedFragment()));
 		assertEquals("Page not found: id: 85", failure.getMessage());
 	}
 

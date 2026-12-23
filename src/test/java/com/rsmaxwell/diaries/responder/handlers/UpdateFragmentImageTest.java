@@ -9,8 +9,8 @@ import com.rsmaxwell.diaries.responder.utilities.DiaryContext;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
 
 class UpdateFragmentImageTest {
-    Fragment fragment(FragmentType type, Long imageId) {
-        return Fragment.builder().type(type).persistedPageId(22L).persistedImageId(imageId)
+    Fragment fragment(Long imageId) {
+        return Fragment.builder().persistedPageId(22L).persistedImageId(imageId)
                 .year(1830).month(3).day(8).sequence(BigDecimal.ONE).text("Text").build();
     }
     final DiaryContext context = new DiaryContext() {
@@ -22,7 +22,7 @@ class UpdateFragmentImageTest {
     };
     @Test void imageSelectionWorksWithoutDeploymentGates() throws Exception {
         context.setConfig(null);
-        var selected=fragment(FragmentType.IMAGE,91L);
+        var selected=fragment(91L);
         UpdateFragment.applyImageSelection(context,Map.of(),selected);
         assertEquals(91L,selected.getImageId());
         UpdateFragment.applyImageSelection(context,Map.of("imageId",92),selected);
@@ -32,39 +32,36 @@ class UpdateFragmentImageTest {
         assertNull(selected.getImageId());
     }
     @Test void absentPreservesNullClearsAndValueReplaces() throws Exception {
-        var f=fragment(FragmentType.IMAGE,91L);
+        var f=fragment(91L);
         UpdateFragment.applyImageSelection(context,Map.of(),f);assertEquals(91L,f.getImageId());
         UpdateFragment.applyImageSelection(context,Map.of("imageId",92L),f);assertEquals(92L,f.getImageId());
         Map<String,Object> clear=new HashMap<>();clear.put("imageId",null);
         UpdateFragment.applyImageSelection(context,clear,f);assertNull(f.getImageId());
         UpdateFragment.applyImageSelection(context,Map.of("imageId",91L),f);assertEquals(91L,f.getImageId());
     }
-    @Test void marqueeAndLegacyNullCannotAcquireImages() throws Exception {
-        for(var type:new FragmentType[]{FragmentType.TEXT,null}) {
-            var f=fragment(type,null);
-            UpdateFragment.applyImageSelection(context,Map.of(),f);
-            Map<String,Object> clear=new HashMap<>();clear.put("imageId",null);
-            UpdateFragment.applyImageSelection(context,clear,f);
-            assertThrows(RpcStatusException.class,()->UpdateFragment.applyImageSelection(context,Map.of("imageId",91),f));
-        }
+    @Test void fragmentWithoutImageMayAcquireOne() throws Exception {
+        // 0093-CHG: one fragment kind; a fragment without an Image may select one.
+        var f=fragment(null);
+        UpdateFragment.applyImageSelection(context,Map.of(),f);assertNull(f.getImageId());
+        Map<String,Object> clear=new HashMap<>();clear.put("imageId",null);
+        UpdateFragment.applyImageSelection(context,clear,f);assertNull(f.getImageId());
+        UpdateFragment.applyImageSelection(context,Map.of("imageId",91),f);assertEquals(91L,f.getImageId());
     }
     @Test void invalidOrMissingImagesAreControlledFailures() {
-        var f=fragment(FragmentType.IMAGE,91L);
+        var f=fragment(91L);
         for(Object id:List.of(-1,0,1.5,"bad",true,999L,"9223372036854775808")) {
             var error=assertThrows(RpcStatusException.class,()->UpdateFragment.applyImageSelection(context,Map.of("imageId",id),f));
             assertEquals(400,error.getStatus().code());assertEquals(91L,f.getImageId());
         }
     }
     @Test void identityKeysMayConfirmButCannotChangeOwnership() throws Exception {
-        var f=fragment(FragmentType.IMAGE,91L);
-        UpdateFragment.requireUnchangedIdentity(Map.of("pageId",22,"type","IMAGE"),f);
-        for(var args:List.of(Map.<String,Object>of("pageId",23),Map.<String,Object>of("type","TEXT"),Map.<String,Object>of("pageId",22.5)))
+        var f=fragment(91L);
+        UpdateFragment.requireUnchangedIdentity(Map.of("pageId",22),f);
+        for(var args:List.of(Map.<String,Object>of("pageId",23),Map.<String,Object>of("pageId",22.5)))
             assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(args,f));
-        Map<String,Object> clear=new HashMap<>();clear.put("type",null);
-        assertThrows(RpcStatusException.class,()->UpdateFragment.requireUnchangedIdentity(clear,f));
     }
     @Test void annualIdentityMayBeConfirmedButNotSilentlyReassigned() throws Exception {
-        var f=Fragment.builder().id(901L).type(FragmentType.TEXT)
+        var f=Fragment.builder().id(901L)
                 .placement(FragmentPlacement.PREAMBLE).persistedDiaryId(4L)
                 .year(1832).month(1).day(1).sequence(BigDecimal.ONE).text("Introduction").build();
         UpdateFragment.requireUnchangedIdentity(Map.of("diaryId",4,"placement","PREAMBLE","year",1832),f);

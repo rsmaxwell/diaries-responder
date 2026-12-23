@@ -11,17 +11,16 @@ import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.model.Image;
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 
 class FragmentRepositoryImplTest {
 
 	private final FragmentRepositoryImpl repository = new FragmentRepositoryImpl(null);
 
 	@Test
-	void positionalMappingIncludesPageTypeAndImageBeforeLockColumns() {
+	void positionalMappingIncludesPageAndImageBeforeLockColumns() {
 		Object[] row = {
 				12L, 3L, new BigDecimal("4.0000"), 1830, 3, 8, "Text",
-				85L, null, "DATED", "IMAGE", 91L, "https://example.invalid/map?a=1&b=2#p", 42L, "alice", "Ali", 123456L, "session"
+				85L, null, "DATED", 91L, "https://example.invalid/map?a=1&b=2#p", 42L, "alice", "Ali", 123456L, "session"
 		};
 
 		FragmentDBDTO dto = repository.newDTO(row);
@@ -41,7 +40,8 @@ class FragmentRepositoryImplTest {
 		assertEquals(92L, fragment.getImageId());
 		fragment.setImage(null);
 		assertNull(fragment.getImageId());
-		assertEquals(FragmentType.IMAGE, dto.getType());
+		// 0093-CHG: no type column.
+		assertEquals(-1, repository.getFields().indexOf("type"));
 		assertEquals(42L, dto.getLock().lockUserId());
 		assertEquals("session", dto.getLock().lockSessionId());
 		assertEquals("alice", dto.getLock().lockUserName());
@@ -53,7 +53,7 @@ class FragmentRepositoryImplTest {
 	void migrationNullsRemainNullAndRoundTripThroughRepositoryValues() {
 		Object[] row = {
 				13L, 0L, BigDecimal.ONE, 1830, 3, 9, "Candidate",
-				null, null, null, null, null, null, null, null, null, null, null
+				null, null, null, null, null, null, null, null, null, null
 		};
 
 		FragmentDBDTO dto = repository.newDTO(row);
@@ -65,16 +65,15 @@ class FragmentRepositoryImplTest {
 		assertNull(dto.getPageId());
 		assertNull(dto.getDiaryId());
 		assertNull(dto.getPlacement());
-		assertNull(dto.getType());
 		assertNull(fragment.getPageId());
 		assertEquals(repository.getFields().size(), repository.getValues(fragment).size());
 	}
 	@Test
-	void typedFragmentsWithoutImageRemainUnreferenced() throws Exception {
-		for (FragmentType type : FragmentType.values()) {
+	void fragmentsWithoutImageRemainUnreferenced() throws Exception {
+		{
 			Fragment fragment = new Fragment(FragmentDBDTO.builder().id(14L).version(0L)
 					.year(1830).month(3).day(9).sequence(BigDecimal.ONE).text("Text")
-					.pageId(85L).type(type).build());
+					.pageId(85L).build());
 			FragmentPublishDTO publish = new FragmentPublishDTO(fragment, null);
 			assertEquals(fragment, new Fragment(publish));
 			assertNull(fragment.getImageId());

@@ -9,7 +9,6 @@ import org.eclipse.paho.mqttv5.common.packet.UserProperty;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.dto.MarqueePublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.Marquee;
 import com.rsmaxwell.diaries.responder.model.Page;
 import com.rsmaxwell.diaries.responder.model.Role;
@@ -66,28 +65,18 @@ public class AddMarquee extends RequestHandler {
             if (fragment.getPageId() != null && !fragment.getPageId().equals(pageId))
                 throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_MISMATCH);
 
-            if (fragment.getType() == FragmentType.IMAGE) {
-                FragmentLocking.requireLockedByCaller(fragment, claims);
-                if (!args.containsKey("fragmentVersion") ||
-                        !fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
-                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
-            } else if (args.containsKey("fragmentVersion")) {
-                // Optional old-type version check: no change to legacy callers that omit it.
-                if (!fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
-                    throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
-            }
+            // 0093-CHG: one fragment kind; every attach needs the caller's lock and the fragment version.
+            FragmentLocking.requireLockedByCaller(fragment, claims);
+            if (!args.containsKey("fragmentVersion") ||
+                    !fragment.getVersion().equals(Utilities.getLong(args, "fragmentVersion")))
+                throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
             savedMarquee = Marquee.builder().fragment(fragment)
                     .x(x).y(y).width(width).height(height).version(0L).build();
-            // Existing MARQUEE compatibility: a legacy nullable Page/Fragment type can be repaired.
-            if (fragment.getType() != FragmentType.IMAGE) {
-                if (fragment.getPageId() == null) fragment.setPage(page);
-                fragment.setType(FragmentType.TEXT);
-            } else {
-                // 0051: no IMAGE identity, link, catalogue Image or geometry changes.
-                new com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState(fragment, savedMarquee).validateForWrite();
-                fragment.incrementVersion();
-                fragment.setLock(null);
-            }
+            // A fragment without a Page (legacy) takes the Marquee's Page. No text, Image or link changes.
+            if (fragment.getPageId() == null) fragment.setPage(page);
+            new com.rsmaxwell.diaries.responder.utilities.ResolvedFragmentState(fragment, savedMarquee).validateForWrite();
+            fragment.incrementVersion();
+            fragment.setLock(null);
             if (context.getFragmentRepository().update(fragment) != 1)
                 throw RpcStatusException.conflict(DiariesReasons.FRAGMENT_CHANGED, fragmentId);
             Long marqueeId = context.getMarqueeRepository().save(savedMarquee);

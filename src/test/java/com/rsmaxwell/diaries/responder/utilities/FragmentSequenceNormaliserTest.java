@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import com.rsmaxwell.diaries.responder.dto.FragmentDBDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -110,7 +109,6 @@ class FragmentSequenceNormaliserTest {
 				.sequence(new BigDecimal("9.0000"))
 				.text("unchanged text")
 				.pageId(85L)
-				.type(FragmentType.TEXT)
 				.lock(lock)
 				.build();
 		RecordingFragmentRepository repository = new RecordingFragmentRepository(List.of(original));
@@ -131,7 +129,6 @@ class FragmentSequenceNormaliserTest {
 		assertEquals(1, stored.getDay());
 		assertEquals(lock, stored.getLock());
 		assertEquals(85L, stored.getPageId());
-		assertEquals(FragmentType.TEXT, stored.getType());
 	}
 
 	@Test
@@ -146,13 +143,12 @@ class FragmentSequenceNormaliserTest {
 	}
 
 	@Test
-	void mixedTypesShareOneSequenceAndKeepImageReferences() throws Exception {
+	void fragmentsWithAndWithoutImagesShareOneSequenceAndKeepImageReferences() throws Exception {
 		for(int multiplier:new int[]{1,10}) {
 			var rows=new ArrayList<FragmentDBDTO>();
 			int[] order={4,2,1,3};
 			for(int i=0;i<4;i++) {
 				var row=dto(i+1,1830,2,1,Integer.toString(order[i]*multiplier));
-				row.setType(i%2==0?FragmentType.TEXT:FragmentType.IMAGE);
 				row.setImageId(i%2==0?null:91L);rows.add(row);
 			}
 			var repository=new RecordingFragmentRepository(rows);
@@ -167,14 +163,16 @@ class FragmentSequenceNormaliserTest {
 	}
 
 	@Test
-	void marqueeGuardAllowsImageButRejectsIllegalMarqueeImageReference() throws Exception {
+	void marqueeGuardAllowsAnyDatedFragmentButRejectsAnnual() throws Exception {
+		// 0093-CHG: one fragment kind; an Image does not prevent a Marquee.
 		var fragment=new Fragment(dto(1,1830,2,1,"1"));
 		FragmentLocking.requireMarqueeCompatible(fragment);
-		fragment.setType(FragmentType.TEXT);FragmentLocking.requireMarqueeCompatible(fragment);
 		fragment.setPersistedImageId(91L);
-		assertThrows(RpcStatusException.class,()->FragmentLocking.requireMarqueeCompatible(fragment));
-		fragment.setImage(null);fragment.setType(FragmentType.IMAGE);
 		assertDoesNotThrow(()->FragmentLocking.requireMarqueeCompatible(fragment));
+		fragment.setPlacement(com.rsmaxwell.diaries.responder.model.FragmentPlacement.DATED);
+		assertDoesNotThrow(()->FragmentLocking.requireMarqueeCompatible(fragment));
+		fragment.setPlacement(com.rsmaxwell.diaries.responder.model.FragmentPlacement.PREAMBLE);
+		assertThrows(RpcStatusException.class,()->FragmentLocking.requireMarqueeCompatible(fragment));
 	}
 
 	@Test
@@ -289,7 +287,6 @@ class FragmentSequenceNormaliserTest {
 					.pageId(original.getPageId())
 					.diaryId(original.getDiaryId())
 					.placement(original.getPlacement())
-					.type(original.getType())
 					.imageId(original.getImageId())
 					.lock(original.getLock())
 					.build());

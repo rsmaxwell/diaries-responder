@@ -11,7 +11,6 @@ import org.slf4j.LoggerFactory;
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
 import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
 import com.rsmaxwell.diaries.responder.model.Role;
 import com.rsmaxwell.diaries.responder.utilities.Authorization;
 import com.rsmaxwell.diaries.responder.utilities.DiariesReasons;
@@ -47,17 +46,13 @@ public class AddAnnualFragment extends RequestHandler {
             if (year < 1 || year > 9999) throw RpcStatusException.badRequest(DiariesReasons.YEAR_INVALID, year);
             FragmentPlacement placement = FragmentPlacement.valueOf(string(args.get("placement")));
             if (placement == FragmentPlacement.DATED) throw RpcStatusException.badRequest(DiariesReasons.DATED_NEEDS_PAGE);
-            FragmentType type = FragmentType.valueOf(string(args.get("type")));
             BigDecimal sequence = decimal(args.get("sequence")).setScale(4);
             if (sequence.precision() > 10) throw RpcStatusException.badRequest(DiariesReasons.SEQUENCE_INVALID);
             String text = string(args.get("text"));
             if (text.length() > 4096) throw RpcStatusException.badRequest(DiariesReasons.TEXT_TOO_LONG, 4096);
             Long imageId = args.get("imageId") == null ? null : positiveId(args.get("imageId"));
-            if (type == FragmentType.TEXT && (imageId != null || args.containsKey("imageLinkUrl")))
-                throw RpcStatusException.badRequest(DiariesReasons.IMAGE_NOT_ALLOWED);
-            if (type == FragmentType.IMAGE && imageId == null)
-                throw RpcStatusException.badRequest(DiariesReasons.IMAGE_REQUIRED);
-            candidate = Fragment.builder().version(0L).type(type).placement(placement)
+            // 0093-CHG: one fragment kind; the Image and the link are optional.
+            candidate = Fragment.builder().version(0L).placement(placement)
                     .year(year).sequence(sequence).text(text)
                     .persistedImageId(imageId).build();
         } catch (RpcStatusException refused) {

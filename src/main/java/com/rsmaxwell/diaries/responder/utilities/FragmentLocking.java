@@ -6,7 +6,7 @@ import org.slf4j.Logger;
 
 import com.rsmaxwell.diaries.responder.dto.FragmentPublishDTO;
 import com.rsmaxwell.diaries.responder.model.Fragment;
-import com.rsmaxwell.diaries.responder.model.FragmentType;
+import com.rsmaxwell.diaries.responder.model.FragmentPlacement;
 import com.rsmaxwell.diaries.responder.model.LockInfo;
 import com.rsmaxwell.diaries.responder.repository.FragmentRepository;
 import com.rsmaxwell.mqtt.rpc.exceptions.RpcStatusException;
@@ -20,11 +20,9 @@ public final class FragmentLocking {
 	private FragmentLocking() {
 	}
 
-	/** Null type remains compatible with legacy MARQUEE candidates. */
+	/** 0093-CHG: any DATED fragment may own a Marquee; annual fragments have no Page. */
 	public static void requireMarqueeCompatible(Fragment fragment) throws RpcStatusException {
-		if ((fragment.getType() != null && fragment.getType() != FragmentType.TEXT
-				&& fragment.getType() != FragmentType.IMAGE)
-				|| (fragment.getType() != FragmentType.IMAGE && fragment.getImageId() != null))
+		if (fragment.getPlacement() != null && fragment.getPlacement() != FragmentPlacement.DATED)
 			throw RpcStatusException.badRequest(DiariesReasons.MARQUEE_FRAGMENT_TYPE);
 	}
 
